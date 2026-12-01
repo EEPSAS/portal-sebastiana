@@ -25,11 +25,15 @@ class AlunoResumoGlobalResource extends JsonResource
             'aluno' => $this->resource['aluno'] ?? null,
             'turma' => $this->resource['turma'] ?? null,
             'periodo_selecionado' => $this->resource['periodo_selecionado'] ?? 'Consolidado Anual',
+            'periodo_contexto' => $this->resource['periodo_contexto'] ?? null,
             'media_geral' => (float) ($this->resource['media_geral'] ?? 0.0),
             'frequencia_global' => (float) ($this->resource['frequencia_global'] ?? 100.0),
             'total_alertas_risco' => (int) ($this->resource['total_alertas_risco'] ?? 0),
             'alertas_risco' => $this->resource['alertas_risco'] ?? [],
             'student_stats' => $this->resource['student_stats'] ?? [],
+            // Expõe destaques (melhor nota / atenção) e rankings Top 3 calculados sobre dados reais
+            'destaques' => $this->resource['destaques'] ?? null,
+            'desempenho' => $this->resource['desempenho'] ?? null,
         ];
     }
 }

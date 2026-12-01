@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\PossuiRegistroAcoes;
 use Database\Factories\TurmaFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Turma extends Model
 {
     /** @use HasFactory<TurmaFactory> */
-    use HasFactory;
+    use HasFactory, PossuiRegistroAcoes;
 
     // Tabela associada no banco de dados
     protected $table = 'turmas';
@@ -48,6 +49,8 @@ class Turma extends Model
 
     /**
      * Relacionamento N:1: Ciclo Escolar ao qual esta turma pertence (ex: 1º Ano, 2º Ano).
+     *
+     * @return BelongsTo<Ciclo, $this>
      */
     public function ciclo(): BelongsTo
     {
@@ -56,6 +59,8 @@ class Turma extends Model
 
     /**
      * Relacionamento N:1: Período Letivo oficial ao qual a turma está vinculada.
+     *
+     * @return BelongsTo<PeriodoLetivo, $this>
      */
     public function periodoLetivo(): BelongsTo
     {
@@ -63,7 +68,8 @@ class Turma extends Model
     }
 
     /**
-     * Herda automaticamente todas as disciplinas (e professores titulares) do Ciclo da turma.
+     * Herda automaticamente todas as disciplinas (e professores titulares) do Ciclo da turma,
+     * removendo eventuais vínculos órfãos de ciclos anteriores ou disciplinas desvinculadas.
      */
     public function herdarDisciplinasDoCiclo(): void
     {
@@ -74,6 +80,18 @@ class Turma extends Model
         $ciclo = $this->ciclo()->with('disciplinas.professores')->first();
         if (! $ciclo) {
             return;
+        }
+
+        $disciplinasCicloIds = $ciclo->disciplinas
+            ->pluck('id_disciplina')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        // Remove vínculos residuais de disciplinas que não pertencem ao Ciclo atual da turma
+        if (! empty($disciplinasCicloIds)) {
+            $this->turmaDisciplinas()
+                ->whereNotIn('disciplina_id', $disciplinasCicloIds)
+                ->delete();
         }
 
         foreach ($ciclo->disciplinas as $disciplina) {

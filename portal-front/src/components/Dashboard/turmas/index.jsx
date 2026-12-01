@@ -1,5 +1,5 @@
-﻿import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../../../hooks/useAuth";
 import {
   cancelarMatriculaAluno,
@@ -52,6 +52,7 @@ const ABAS = [
  */
 const Turmas = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const role = user?.role || "aluno";
   const podeGerenciar = role === "especialista" || role === "adm";
@@ -66,8 +67,17 @@ const Turmas = () => {
         ]
       : ABAS;
 
-  // Estados de navegação (inicia em 'turmas' para o professor e em 'geral' para gestão)
-  const [abaAtiva, setAbaAtiva] = useState(() => (role === "professor" ? "turmas" : "geral"));
+  const abaSolicitada = searchParams.get("aba");
+  const abaAtiva = abasDisponiveis.some((aba) => aba.id === abaSolicitada)
+    ? abaSolicitada
+    : role === "professor"
+      ? "turmas"
+      : "geral";
+  const selecionarAba = (aba) => {
+    const parametros = new URLSearchParams(searchParams);
+    parametros.set("aba", aba);
+    setSearchParams(parametros, { replace: true });
+  };
 
   // Dados centrais
   const [turmas, setTurmas] = useState([]);
@@ -200,13 +210,13 @@ const Turmas = () => {
    * do estudante selecionado no filtro, garantindo performance e granularidade.
    */
   useEffect(() => {
-    if (!turmaSelecionadaId || !alunoFiltroNota) return;
+    if (!turmaSelecionadaId) return;
 
     let cancelado = false;
 
     fetchTurmaNotas(turmaSelecionadaId, {
-      periodo: periodoFiltro,
-      alunoId: alunoFiltroNota,
+      periodo: periodoFiltro === "todos" ? undefined : periodoFiltro,
+      alunoId: alunoFiltroNota || undefined,
     })
       .then((dadosNotas) => {
         if (!cancelado) {
@@ -251,12 +261,7 @@ const Turmas = () => {
 
   const handleAlunoFiltroChange = (idAluno) => {
     setAlunoFiltroNota(idAluno);
-    if (idAluno) {
-      setLoadingNotas(true);
-    } else {
-      setNotas([]);
-      setLoadingNotas(false);
-    }
+    setLoadingNotas(true);
   };
 
   // Navega para a visão individual do Boletim Escolar passando os identificadores do aluno e turma
@@ -299,7 +304,7 @@ const Turmas = () => {
     setProcessandoExclusaoCsv(true);
     try {
       const resp = await excluirDadosCsv(idTurmaAlvo, {
-        periodo: periodoFiltro,
+        periodo: periodoFiltro === "todos" ? undefined : periodoFiltro,
       });
       dispararNotificacao(resp?.message || "Dados do diário escolar excluídos com sucesso!");
       setModalExcluirCsvAberto(false);
@@ -333,6 +338,11 @@ const Turmas = () => {
   // Sucesso na importação de notas CSV
   const handleSucessoImportacaoCSV = (resultado) => {
     dispararNotificacao(resultado?.message || "Notas importadas e sincronizadas com sucesso!");
+    setRecargaKey((prev) => prev + 1);
+  };
+
+  const handleSucessoLancamentoManual = (tipo) => {
+    dispararNotificacao(tipo === "nota" ? "Nota manual registrada com sucesso." : "Frequência manual registrada com sucesso.");
     setRecargaKey((prev) => prev + 1);
   };
 
@@ -399,8 +409,9 @@ const Turmas = () => {
   const turmaAtivaParaCSV =
     turmas.find((t) => String(t.id_turma) === String(turmaSelecionadaId)) || turmas[0] || null;
 
+  // Padronização uniforme de classes e espaçamentos slim nas 3 abas do módulo de turmas
   return (
-    <div className="position-relative">
+    <div className="position-relative turmas-page-viewport-lock">
       {/* Toast Flutuante no padrão da Biblioteca */}
       {notificacao && <div className="turmas-toast">✓ {notificacao}</div>}
 
@@ -425,11 +436,14 @@ const Turmas = () => {
       )}
 
       {/* Envelope de Superfície Branca */}
-      <PainelModulo>
+      <PainelModulo
+        className="painel-modulo-viewport-lock"
+        conteudoClassName="painel-modulo-conteudo-viewport-lock"
+      >
         {/* Banner de Alunos Pendentes de Aprovação e Vínculo com Turma (Diretriz 2.3.1) */}
         {podeGerenciar && alunosPendentesCount > 0 && (
           <div
-            className="alert alert-info d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4 rounded-4 border-0 shadow-sm"
+            className="alert alert-info d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 rounded-4 border-0 shadow-sm flex-shrink-0 mb-2 py-2 px-3"
             role="status"
           >
             <div className="d-flex align-items-center gap-3">
@@ -453,7 +467,7 @@ const Turmas = () => {
                 if (turmaAlvo) {
                   handleAbrirVincularAluno(turmaAlvo);
                 } else {
-                  setAbaAtiva("turmas");
+                  selecionarAba("turmas");
                 }
               }}
             >
@@ -464,7 +478,7 @@ const Turmas = () => {
         )}
 
         {/* Sub-abas de 2º Nível: Segmentadas e Compactas */}
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 p-1 bg-light rounded-3 border mb-3">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 p-1 bg-light rounded-3 border flex-shrink-0 mb-2">
           <div className="d-flex flex-wrap align-items-center gap-1">
             {abasDisponiveis.map((aba) => {
               const ativa = abaAtiva === aba.id;
@@ -472,7 +486,7 @@ const Turmas = () => {
                 <button
                   key={aba.id}
                   type="button"
-                  onClick={() => setAbaAtiva(aba.id)}
+                  onClick={() => selecionarAba(aba.id)}
                   className={`btn btn-sm rounded-pill px-3 py-1 fw-semibold border-0 transition-all ${
                     ativa ? "btn-primary text-white shadow-sm" : "btn-light text-muted"
                   }`}
@@ -482,17 +496,6 @@ const Turmas = () => {
               );
             })}
           </div>
-          {podeGerenciar && abaAtiva === "turmas" && (
-            <button
-              type="button"
-              className="btn btn-sm btn-primary rounded-pill px-3 fw-bold text-nowrap me-1"
-              onClick={handleAbrirCriarTurma}
-              title="Cadastrar nova turma escolar"
-            >
-              <i className="bi bi-plus-lg me-1"></i>
-              Nova Turma
-            </button>
-          )}
         </div>
 
         {/* 1. Conteúdo da Aba Geral: Indicadores e Gráficos */}
@@ -527,6 +530,7 @@ const Turmas = () => {
         {/* 3. Conteúdo da Aba Notas: Cards de Média e Diário Escolar */}
         {abaAtiva === "notas" && (
           <NotasAba
+            turmas={turmas}
             resumoGeral={resumoGeral}
             turmaSelecionadaId={turmaSelecionadaId}
             onSelecionarTurma={handleSelecionarTurmaNotas}
@@ -540,6 +544,7 @@ const Turmas = () => {
             podeGerenciar={podeGerenciar}
             onAbrirImportarNotas={handleAbrirImportarNotas}
             onAbrirExcluirDadosCsv={handleAbrirExcluirDadosCsv}
+            onManualSave={handleSucessoLancamentoManual}
             loadingNotas={loadingNotas}
             trimestreAtual={obterTrimestreAtual()}
             alunosTurma={alunosTurmaSelecionada}
@@ -694,7 +699,7 @@ const Turmas = () => {
             <p className="text-muted mb-4 small">
               Deseja realmente excluir as notas e faltas carregadas via CSV da turma{" "}
               <strong>"{(turmaParaExcluirCsv || turmaAtivaParaCSV)?.nome_identificador}"</strong>
-              {periodoFiltro ? (
+              {periodoFiltro && periodoFiltro !== "todos" ? (
                 <>
                   {" "}para o período <strong>"{periodoFiltro}"</strong>
                 </>

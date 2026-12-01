@@ -24,29 +24,30 @@
   margin-top: 0.15rem;
   border-bottom: 1px solid #e5eaf2 !important;
   min-height: 2.35rem;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
 }
 
 .modulo-nav-abas {
   display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 0 0.85rem;
   min-width: 0;
 }
 
 .modulo-nav-acoes {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: center;
   justify-content: flex-end;
   gap: 0.35rem;
   min-height: 2rem;
   margin-left: auto;
+  min-width: 0;
 }
 
 .disciplinas-nav-acoes,
@@ -80,6 +81,193 @@
   padding-top: 0.75rem;
 }
 
+/* Modos de confinamento na viewport (zero redimensionamento e scroll global) */
+@media (min-width: 992px) {
+  .painel-modulo-viewport-lock {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0%;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+
+  .painel-modulo-viewport-lock > :not(.painel-modulo-conteudo) {
+    flex-shrink: 0;
+  }
+
+  .painel-modulo-conteudo-viewport-lock {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0%;
+    min-height: 0;
+    padding-top: 0.5rem;
+    overflow: hidden;
+  }
+
+  /* Faz a tabela ocupar 100% da altura restante da viewport e exibir barra de rolagem própria */
+  .painel-modulo-conteudo-viewport-lock > .dashboard-table-scroll {
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .modulo-page-viewport-lock,
+  .boletim-page-viewport-lock,
+  .professores-page-viewport-lock,
+  .disciplinas-page-viewport-lock,
+  .periodo-letivo-page-viewport-lock,
+  .ciclos-page-viewport-lock {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+
+  .modulo-page-viewport-lock > :not(.painel-modulo-viewport-lock),
+  .boletim-page-viewport-lock > :not(.painel-modulo-viewport-lock),
+  .professores-page-viewport-lock > :not(.painel-modulo-viewport-lock),
+  .disciplinas-page-viewport-lock > :not(.painel-modulo-viewport-lock),
+  .periodo-letivo-page-viewport-lock > :not(.painel-modulo-viewport-lock),
+  .ciclos-page-viewport-lock > :not(.painel-modulo-viewport-lock) {
+    flex-shrink: 0;
+  }
+}
+
+/* Sombra sutil em múltiplas camadas para cards elevados (modern-web-guidance: visual-effects) */
+.shadow-xs {
+  box-shadow: 0 1px 2px rgba(13, 35, 70, 0.05), 0 3px 8px rgba(13, 35, 70, 0.04) !important;
+}
+
+/* Bandeja de profundidade para o scroll de catálogos (nível rebaixado que destaca cards brancos acima dela) */
+.modulo-conteudo-scroll {
+  background-color: #eef2f7;
+  background-color: color-mix(in oklab, var(--dashboard-navy, #0d2346) 5.5%, #f8fafc);
+  border: 1px solid #dbe3ee;
+  border-radius: 12px;
+  padding: 0.85rem;
+  box-shadow: inset 0 2px 6px rgba(13, 35, 70, 0.045);
+}
+
+/* Scroll interno confinado que elimina barras de rolagem globais + indicadores visuais de rolagem */
+.modulo-conteudo-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  container-type: scroll-state;
+}
+
+/* Indicadores radiais de rolagem (modern-web-guidance: scrollability-affordance-hints) */
+.modulo-conteudo-scroll::before,
+.modulo-conteudo-scroll::after {
+  content: "";
+  display: block;
+  position: sticky;
+  block-size: 0.75rem;
+  margin-inline: -0.85rem;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.modulo-conteudo-scroll::before {
+  inset-block-start: 0;
+  margin-block-end: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 0, rgba(13, 35, 70, 0.14), transparent);
+}
+
+.modulo-conteudo-scroll::after {
+  inset-block-end: 0;
+  margin-block-start: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 100%, rgba(13, 35, 70, 0.14), transparent);
+}
+
+@container scroll-state(scrollable: block-start) {
+  .modulo-conteudo-scroll::before {
+    opacity: 1;
+  }
+}
+
+@container scroll-state(scrollable: block-end) {
+  .modulo-conteudo-scroll::after {
+    opacity: 1;
+  }
+}
+
+@supports not (container-type: scroll-state) {
+  .modulo-conteudo-scroll::before,
+  .modulo-conteudo-scroll::after {
+    animation: moduloShowScrollShadow linear both;
+    animation-timeline: scroll();
+  }
+
+  .modulo-conteudo-scroll::before {
+    animation-range: 0 2rem;
+  }
+
+  .modulo-conteudo-scroll::after {
+    animation-direction: reverse;
+    animation-range: calc(100% - 2rem) 100%;
+  }
+}
+
+@keyframes moduloShowScrollShadow {
+  to {
+    opacity: 1;
+  }
+}
+
+/* Nível 3: Cards elevados dentro da bandeja rebaixada (preserva borderLeft inline temático) */
+.modulo-conteudo-scroll .card:not(.shadow-none) {
+  --bs-border-color: #dbe3ee;
+  box-shadow: 0 0 0 1px rgba(13, 35, 70, 0.05), 0 1px 3px rgba(13, 35, 70, 0.06), 0 4px 12px rgba(13, 35, 70, 0.035);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.modulo-conteudo-scroll .card:not(.shadow-none):hover {
+  box-shadow: 0 0 0 1px rgba(13, 35, 70, 0.09), 0 4px 12px rgba(13, 35, 70, 0.09), 0 1px 3px rgba(13, 35, 70, 0.04);
+}
+
+.disciplina-card:hover {
+  transform: translateY(-2px);
+}
+
+@media (max-width: 575.98px) {
+  .modulo-conteudo-scroll {
+    padding: 0.6rem;
+    border-radius: 10px;
+  }
+
+  .modulo-conteudo-scroll::before,
+  .modulo-conteudo-scroll::after {
+    margin-inline: -0.6rem;
+  }
+}
+
+/* Botão de colapsar ciclo (modern-web-guidance: accordion) */
+.ciclo-collapse-btn {
+  transition: color 0.15s ease, background-color 0.15s ease;
+  border-radius: 4px;
+}
+
+.ciclo-collapse-btn:hover {
+  color: var(--dashboard-navy, #0d2346) !important;
+  background-color: #e2e8f0;
+}
+
+.ciclo-collapse-btn:focus-visible {
+  outline: 2px solid var(--dashboard-blue, #2563eb);
+  outline-offset: 1px;
+}
+
 @media (max-width: 767.98px) {
   .modulo-nav {
     align-items: stretch;
@@ -97,4 +285,98 @@
     flex-wrap: wrap;
     justify-content: flex-start;
   }
+}
+
+/* ==========================================================================
+   Tabela Zebra (Linhas Alternadas na Paleta Navy) e Cabeçalhos Ordenáveis
+   ========================================================================== */
+.dashboard-table-zebra {
+  --bs-table-bg: #ffffff;
+  --bs-table-striped-bg: #f3f6fb;
+  --bs-table-hover-bg: #e8eef8;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.dashboard-table-zebra > thead > tr > th {
+  background-color: #eef3fa;
+  color: var(--dashboard-navy, #0d2346);
+  border-bottom: 2px solid #d5e0ef;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* Remove o padding da célula th apenas quando ela contém um botão de ordenação (sortable-table) */
+.dashboard-table-zebra > thead > tr > th:has(> .table-sort-btn) {
+  padding: 0;
+}
+
+/* Botão de ordenação preenchendo toda a célula th com alvo mínimo de 24px */
+.table-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 2.4rem;
+  padding: 0.5rem 0.65rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.table-sort-btn--center {
+  justify-content: center;
+  text-align: center;
+}
+
+.table-sort-btn:hover {
+  background-color: rgba(13, 35, 70, 0.06);
+}
+
+.table-sort-btn:focus-visible {
+  outline: 2px solid var(--dashboard-navy, #0d2346);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.table-sort-icon {
+  font-size: 0.78rem;
+  opacity: 0.45;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+th[aria-sort] .table-sort-btn {
+  color: var(--dashboard-blue-accent, #1e3d70);
+  background-color: rgba(13, 35, 70, 0.045);
+}
+
+th[aria-sort] .table-sort-icon {
+  opacity: 1;
+  color: var(--dashboard-pink, #e22a71);
+}
+
+/* Linhas ímpares brancas (#ffffff) e linhas pares em tom azul-gelo suave (#f3f6fb) da paleta */
+.dashboard-table-zebra > tbody > tr:nth-child(odd) > td,
+.dashboard-table-zebra > tbody > tr:nth-child(odd) > th {
+  background-color: #ffffff;
+  --bs-table-bg-type: #ffffff;
+}
+
+.dashboard-table-zebra > tbody > tr:nth-child(even) > td,
+.dashboard-table-zebra > tbody > tr:nth-child(even) > th {
+  background-color: #f3f6fb;
+  --bs-table-bg-type: #f3f6fb;
+}
+
+.dashboard-table-zebra > tbody > tr:hover > td,
+.dashboard-table-zebra > tbody > tr:hover > th {
+  background-color: #e8eef8 !important;
+  --bs-table-bg-state: #e8eef8;
 }

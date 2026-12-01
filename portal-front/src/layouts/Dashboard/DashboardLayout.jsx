@@ -11,13 +11,14 @@
  * importado do módulo unificado `dona-nana`, ficando fixado no canto inferior direito.
  */
 
+import { useEffect } from "react";
 import { Outlet } from "react-router";
-import Aside from "../../components/Dashboard/Aside";
-// Import respeitando o case exato registrado no índice do Git para sistemas Linux (case-sensitive)
-import Panel from "../../components/dashboard/panel";
-import Header from "../../components/Dashboard/Header";
+// Importações de componentes estruturais comuns do painel
+import Aside from "../../components/Dashboard/common/Aside";
+import Header from "../../components/Dashboard/common/Header";
 import { DonaNanaFloatingWidget } from "../../components/Dashboard/dona-nana";
 import { useAuth } from "../../hooks/useAuth";
+import { executarPrefetchPorPapel } from "../../services/prefetchService";
 
 const ROLE_DISPLAY_NAMES = {
   aluno: "Aluno",
@@ -37,6 +38,13 @@ const DashboardLayout = () => {
   const displayName = user?.nickname || user?.name || "Usuário";
   const userPhoto = user?.avatar || null;
 
+  // Dispara o pré-carregamento assíncrono em momentos ociosos da CPU ao entrar no Dashboard
+  useEffect(() => {
+    if (user) {
+      executarPrefetchPorPapel(user);
+    }
+  }, [user]);
+
   return (
     <div className="dashboard-shell d-flex vh-100 overflow-hidden bg-light">
       {/* Barra de Navegação Lateral Unificada */}
@@ -51,9 +59,10 @@ const DashboardLayout = () => {
           userPhoto={userPhoto}
           onLogout={logout}
         />
-        <Panel>
+        {/* Envelope semântico para a área de conteúdo dinâmico das páginas */}
+        <section className="dashboard-panel flex-grow-1">
           <Outlet />
-        </Panel>
+        </section>
       </div>
 
       {/* Balão Flutuante da Dona Nana no Canto Inferior Direito */}

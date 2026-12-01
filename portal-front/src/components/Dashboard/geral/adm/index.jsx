@@ -1,83 +1,93 @@
-import "../especialista/GeralEspecialista.css";
-import { useDashboardEspecialista } from "../../../../hooks/geral/especialista/useDashboardEspecialista.js";
-import GeralSmallCards from "../especialista/Cards/EstatisticaDocenteCard.jsx";
-import GeralMediumCards from "../especialista/Cards/ResumoTurmasCard.jsx";
-import LatestUpdates from "../especialista/LatestUpdates/UltimasAtualizacoes.jsx";
-
 /**
- * GeralAdm (index.jsx) - Painel Analítico Geral do Administrador
+ * GeralAdm (index.jsx) - Painel Geral de Governança do Administrador
  *
  * Papel Didático:
- * Renderiza a visão executiva e abrangente de toda a infraestrutura acadêmica escolar.
- * Trata os 3 estados assíncronos obrigatórios (Carregando, Erro Amigável e Vazio)
- * permitindo ao Administrador acompanhar indicadores globais em tempo real.
+ * Focado na gestão técnica do sistema, integridade dos cadastros e infraestrutura escolar:
+ * 1. KPIs Superiores: Total de Usuários, Aprovações Pendentes, Contas Inativas e Sessões Ativas;
+ * 2. Linha Intermediária: Distribuição de Contas por Perfil, Saúde do Sistema e Acessos Rápidos;
+ * 3. Seção Inferior: Últimos Cadastros Realizados (com rolagem interna pura, travado na viewport).
  */
-const GeralAdm = () => {
-  const { cards, medias, frequencias, updates, loading, error } = useDashboardEspecialista();
 
-  // 1. Estado Assíncrono: Carregando
-  if (loading) {
+import "../especialista/GeralEspecialista.css";
+import { useDashboardAdmin } from "../../../../hooks/geral/adm/useDashboardAdmin";
+import UsuariosKpisCard from "./Cards/UsuariosKpisCard";
+import DistribuicaoPerfisCard from "./Cards/DistribuicaoPerfisCard";
+import SaudeSistemaCard from "./Cards/SaudeSistemaCard";
+import AtalhosGestaoCard from "./Cards/AtalhosGestaoCard";
+import CadastrosRecentesCard from "./Cards/CadastrosRecentesCard";
+
+const GeralAdm = () => {
+  const { dados, loading, error, recarregar } = useDashboardAdmin();
+
+  if (loading && !dados) {
     return (
       <div className="text-center py-5">
-        <div className="spinner-border text-primary" role="status">
-          <span className="visually-hidden">Carregando indicadores...</span>
-        </div>
-        <p className="text-muted mt-2 small">Carregando indicadores da escola...</p>
+        <div className="spinner-border text-primary" aria-hidden="true"></div>
+        <p className="text-muted mt-2 small mb-0">
+          Carregando indicadores de governança do sistema...
+        </p>
       </div>
     );
   }
 
-  // 2. Estado Assíncrono: Erro Amigável
-  if (error) {
+  if (error && !dados) {
     return (
-      <div className="alert alert-danger rounded-3 shadow-sm" role="alert">
-        Não foi possível carregar os dados no momento: {error}
+      <div className="alert alert-danger rounded-4 shadow-sm p-4 text-center" role="alert">
+        <i className="bi bi-exclamation-triangle-fill fs-3 text-danger d-block mb-2" aria-hidden="true"></i>
+        <h5 className="fw-bold mb-1">Não foi possível carregar os dados administrativos</h5>
+        <p className="text-secondary small mb-3">{error}</p>
+        <button
+          type="button"
+          className="btn btn-outline-danger btn-sm rounded-pill px-4"
+          onClick={recarregar}
+        >
+          Tentar Novamente
+        </button>
       </div>
     );
   }
 
-  // 3. Estado Assíncrono: Vazio
-  const semDadosGlobais =
-    cards.length === 0 && medias.length === 0 && frequencias.length === 0 && updates.length === 0;
-
-  if (semDadosGlobais) {
-    return (
-      <div className="card border-0 shadow-sm rounded-3 p-4 text-center text-muted">
-        Nenhum indicador acadêmico consolidado disponível no momento.
-      </div>
-    );
-  }
+  const usuarios = dados?.usuarios || {};
+  const pendencias = dados?.pendencias || {};
+  const sessoesAtivas = dados?.sessoes_ativas ?? 0;
+  const cadastrosRecentes = dados?.cadastros_recentes || [];
+  const saudeSistema = dados?.saude_sistema || [];
 
   return (
-    <div className="geral-adm-page">
-      {/* Linha superior: Small Cards de KPIs globais da instituição */}
-      <div className="row g-2 g-md-3">
-        {cards.map((card) => (
-          <GeralSmallCards
-            key={card.id}
-            titulo={card.titulo}
-            valor={card.valor}
-            bgIcone={card.bgIcone}
-            textIcone={card.textIcone}
-            tipoIcone={card.tipoIcone}
+    <div className="geral-adm-page geral-page-viewport-lock">
+      {error && (
+        <div className="alert alert-danger rounded-3 py-2 flex-shrink-0" role="alert">
+          Houve um erro ao atualizar os dados: {error}
+        </div>
+      )}
+
+      {/* 1. Linha Superior: 4 Small Cards de KPIs de Governança */}
+      <UsuariosKpisCard
+        usuarios={usuarios}
+        pendencias={pendencias}
+        sessoesAtivas={sessoesAtivas}
+      />
+
+      {/* 2. Linha Intermediária: Distribuição por Perfil, Saúde e Atalhos */}
+      <div className="row g-3 mb-2 flex-shrink-0">
+        <div className="col-12 col-lg-4 d-flex flex-column">
+          <DistribuicaoPerfisCard
+            porPerfil={usuarios.por_perfil || {}}
+            total={usuarios.total || 0}
           />
-        ))}
+        </div>
+        <div className="col-12 col-lg-4 d-flex flex-column">
+          <SaudeSistemaCard saude={saudeSistema} />
+        </div>
+        <div className="col-12 col-lg-4 d-flex flex-column">
+          <AtalhosGestaoCard />
+        </div>
       </div>
 
-      {/* Linha intermediária: Gráficos de Médias e Frequências por Turma */}
-      <GeralMediumCards
-        medias={medias}
-        frequencias={frequencias}
-        loading={loading}
-        error={error}
-      />
-
-      {/* Linha inferior: Feed de últimas atualizações escolares */}
-      <LatestUpdates
-        updates={updates}
-        loading={loading}
-        error={error}
-      />
+      {/* 3. Linha Inferior: Últimos Cadastros preenchendo a altura com scroll interno */}
+      <div className="geral-fill-row d-flex flex-column min-h-0">
+        <CadastrosRecentesCard cadastros={cadastrosRecentes} />
+      </div>
     </div>
   );
 };

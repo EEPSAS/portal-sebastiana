@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Agenda.jsx - Página de Calendário, Sábados Letivos, Feriados e Horário Escolar (Módulo 4)
  *
  * Papel Didático:
@@ -33,9 +33,12 @@ const ABAS_AGENDA = [
 const feriadosNacionais = createImportantDates();
 
 const AgendaPage = () => {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const role = String(user?.role || '').toLowerCase();
   const podeGerenciar = ['especialista', 'adm', 'admin'].includes(role);
+  const podeAlterarEvento = (event) => (
+    podeGerenciar || String(event.creatorId) === String(user?.id)
+  );
   // Qualquer usuário autenticado pode criar eventos na própria agenda.
   const podeCriarEvento = Boolean(user?.id);
 
@@ -60,7 +63,7 @@ const AgendaPage = () => {
     saving,
     mutationError,
     clearMutationError,
-    } = useEventos({ publico: false });
+    } = useEventos({ token, publico: false });
 
   // Estados locais do diálogo modal unitário, em massa e notificações
   const [modalOpen, setModalOpen] = useState(false);
@@ -110,7 +113,7 @@ const AgendaPage = () => {
     if (result.success) {
       setModalEmMassaOpen(false);
       const total = Array.isArray(result.data) ? result.data.length : listaEventos.length;
-      exibirNotificacao(`${total} data(s) escolar(es) cadastrada(s) com sucesso em lote!`);
+      exibirNotificacao(`Cadastro realizado com sucesso: ${total} data(s).`);
     }
   };
 
@@ -200,8 +203,9 @@ const AgendaPage = () => {
               eventos={eventos}
               loading={loading}
               error={error}
-              onEditEvent={podeGerenciar ? handleOpenEdit : null}
-              onDeleteEvent={podeGerenciar ? handleDelete : null}
+              canModifyEvent={podeAlterarEvento}
+              onEditEvent={handleOpenEdit}
+              onDeleteEvent={handleDelete}
             />
           </div>
         )}
@@ -209,16 +213,6 @@ const AgendaPage = () => {
         {/* Aba 2: Sábados Letivos */}
         {abaAtiva === 'sabados' && (
           <div>
-            <div className="d-flex justify-content-between align-items-center mb-3">
-              <h5 className="fw-bold mb-0 text-dark">
-                <i className="bi bi-calendar2-check text-primary me-2"></i>
-                Sábados Letivos Programados
-              </h5>
-              <span className="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
-                {sabadosLetivos.length} registro(s)
-              </span>
-            </div>
-
             {sabadosLetivos.length === 0 ? (
               <div className="alert alert-light border text-center py-4 mb-0">
                 <p className="mb-1 fw-semibold">Nenhum sábado letivo cadastrado até o momento.</p>
@@ -273,16 +267,6 @@ const AgendaPage = () => {
         {/* Aba 3: Feriados e Recessos */}
         {abaAtiva === 'feriados' && (
           <div>
-            <div className="d-flex justify-content-between align-items-center mb-3">
-              <h5 className="fw-bold mb-0 text-dark">
-                <i className="bi bi-calendar2-heart text-danger me-2"></i>
-                Feriados Nacionais, Recessos e Datas Comemorativas
-              </h5>
-              <span className="badge bg-danger-subtle text-danger rounded-pill px-3 py-2">
-                {feriadosERecessos.length} data(s)
-              </span>
-            </div>
-
             <div
               className="dashboard-table-scroll border"
               tabIndex={0}

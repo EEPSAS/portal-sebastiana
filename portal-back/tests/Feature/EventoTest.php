@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Notification;
 
 test('unauthenticated users can read institutional calendar events but cannot see private events or mutate', function () {
     $especialista = User::factory()->especialista()->create();
-    $aluno = User::factory()->padrao()->create();
+    $aluno = User::factory()->aluno()->create();
 
     Evento::factory()->importante()->create([
         'titulo' => 'Feira Pedagógica Institucional',
@@ -39,9 +39,9 @@ test('unauthenticated users can read institutional calendar events but cannot se
 });
 
 test('standard user can create personal events and manage only their own', function () {
-    $user = User::factory()->padrao()->create();
+    $user = User::factory()->aluno()->create();
     $especialista = User::factory()->especialista()->create();
-    $outroUser = User::factory()->padrao()->create();
+    $outroUser = User::factory()->aluno()->create();
 
     $eventoEspecialista = Evento::factory()->create([
         'titulo' => 'Semana Cultural',
@@ -135,9 +135,24 @@ test('standard user can create personal events and manage only their own', funct
         ->assertForbidden();
 });
 
+test('aluno can delete a personal event returned by the calendar resource', function () {
+    $aluno = User::factory()->aluno()->create();
+    $evento = Evento::factory()->create([
+        'titulo' => 'Lembrete particular',
+        'criador_id' => $aluno->id,
+        'tipo' => TipoEvento::EVENTOS,
+    ]);
+
+    $this->actingAs($aluno, 'sanctum')
+        ->deleteJson("/api/eventos/{$evento->id}")
+        ->assertNoContent();
+
+    expect(Evento::query()->whereKey($evento->id)->exists())->toBeFalse();
+});
+
 test('professor events are shared with authenticated users but remain private to public visitors', function () {
     $professor = User::factory()->professor()->create();
-    $aluno = User::factory()->padrao()->create();
+    $aluno = User::factory()->aluno()->create();
 
     $eventoProfessor = Evento::factory()->create([
         'titulo' => 'Plantão de Dúvidas de Física',
@@ -173,7 +188,7 @@ test('professor events are shared with authenticated users but remain private to
 
 test('especialista can create, update, delete and view events', function () {
     $especialista = User::factory()->especialista()->create();
-    $aluno = User::factory()->padrao()->create();
+    $aluno = User::factory()->aluno()->create();
 
     $eventoAluno = Evento::factory()->create([
         'titulo' => 'Tarefa Particular do Estudante',
@@ -214,9 +229,38 @@ test('especialista can create, update, delete and view events', function () {
         ->assertNoContent();
 });
 
+test('especialista pode cadastrar sábados letivos e feriados em massa', function () {
+    $especialista = User::factory()->especialista()->create();
+
+    $response = $this->actingAs($especialista, 'sanctum')
+        ->postJson('/api/eventos/em-massa', [
+            'eventos' => [
+                [
+                    'data_inicio' => '2026-11-07',
+                    'titulo' => 'Sábado Letivo',
+                    'tipo' => TipoEvento::SABADO_LETIVO->value,
+                    'descricao' => 'Reposição de aula.',
+                ],
+                [
+                    'data_inicio' => '2026-11-20',
+                    'titulo' => 'Feriado Escolar',
+                    'tipo' => TipoEvento::FERIADOS_E_RECESSOS->value,
+                    'descricao' => 'Recesso previsto no calendário.',
+                ],
+            ],
+        ]);
+
+    $response->assertCreated()
+        ->assertJsonCount(2)
+        ->assertJsonFragment(['titulo' => 'Sábado Letivo'])
+        ->assertJsonFragment(['titulo' => 'Feriado Escolar']);
+
+    expect(Evento::query()->where('criador_id', $especialista->id)->count())->toBe(2);
+});
+
 test('administrator has full access to calendar operations', function () {
     $admin = User::factory()->adm()->create();
-    $aluno = User::factory()->padrao()->create();
+    $aluno = User::factory()->aluno()->create();
 
     $eventoAluno = Evento::factory()->create([
         'titulo' => 'Estudo Individual Aluno',
@@ -404,7 +448,7 @@ test('validates and accepts all TipoEvento enum options and normalizes loose val
 });
 
 test('can filter calendar events by month, year, type and fetch important dates', function () {
-    $user = User::factory()->padrao()->create();
+    $user = User::factory()->aluno()->create();
     $especialista = User::factory()->especialista()->create();
 
     // Eventos normais
@@ -459,7 +503,7 @@ test('can filter calendar events by month, year, type and fetch important dates'
 
 test('gestor can batch store events and standard users are blocked', function () {
     $especialista = User::factory()->especialista()->create();
-    $aluno = User::factory()->padrao()->create();
+    $aluno = User::factory()->aluno()->create();
 
     $payload = [
         'eventos' => [
@@ -496,8 +540,8 @@ test('marcar evento importante dispara notificacao super importante para usuario
     Notification::fake();
 
     $especialista = User::factory()->especialista()->create();
-    $usuarioAtivo = User::factory()->padrao()->create(['ativo' => true]);
-    $usuarioInativo = User::factory()->padrao()->create(['ativo' => false]);
+    $usuarioAtivo = User::factory()->aluno()->create(['ativo' => true]);
+    $usuarioInativo = User::factory()->aluno()->create(['ativo' => false]);
 
     $this->actingAs($especialista, 'sanctum')
         ->postJson('/api/eventos', [

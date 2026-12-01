@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Data\Academico\Csv\ImportarRelatorioInputData;
 use App\Http\Requests\ImportarRelatorioTurmaRequest;
 use App\Http\Resources\AlunoCriticoResource;
 use App\Http\Resources\DesempenhoComponenteResource;
@@ -9,9 +10,11 @@ use App\Http\Resources\EspecialistaResumoGerencialResource;
 use App\Http\Resources\RelatorioImportadoResource;
 use App\Models\Disciplina;
 use App\Models\Turma;
+use App\Models\User;
 use App\Services\EspecialistaDashboardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Controller que gerencia as operações analíticas e de inteligência pedagógica
@@ -38,27 +41,42 @@ class EspecialistaDashboardController extends Controller
 
         $turma = Turma::findOrFail($turma_id);
 
+        // Exige que o vínculo entre Turma e Disciplinas/Ciclo já tenha sido realizado manualmente pelo usuário
+        if (! $turma->disciplinas()->exists()) {
+            throw ValidationException::withMessages([
+                'disciplinas' => 'Esta turma ainda não possui disciplinas vinculadas. Vincule o Ciclo Escolar ou as Disciplinas à turma antes de importar notas e faltas.',
+            ]);
+        }
+
         $arquivo = $request->file('arquivo') ?? $request->file('planilha');
-        $periodo = $request->input('periodo_letivo');
-        $dataAula = $request->input('data_aula');
-        // Mapeamentos manuais de resolução de homônimos enviados pelo especialista
-        $mapeamentosAlunos = $request->input('mapeamentos_alunos', []);
-        // Decisão do Especialista para notas divergentes ('atualizar' ou 'manter')
-        $decisaoDivergencias = $request->input('decisao_divergencias');
-        // Mapeamentos manuais de conciliação de disciplinas (Item 3.4d)
-        $mapeamentosDisciplinas = $request->input('mapeamentos_disciplinas', []);
-        $exigirConciliacao = $request->boolean('exigir_conciliacao_disciplinas', false) || $turma->ciclo_id !== null;
+
+        // Revalida e normaliza os parâmetros e mapeamentos estritamente contra as disciplinas da própria turma
+        $inputValidado = ImportarRelatorioInputData::fromFormRequest($request, $turma);
 
         $resultado = $this->dashboardService->processarPlanilhaConsolidada(
             $turma,
             $arquivo,
-            $periodo,
-            $dataAula,
-            $mapeamentosAlunos,
-            $decisaoDivergencias,
-            is_array($mapeamentosDisciplinas) ? $mapeamentosDisciplinas : [],
-            $exigirConciliacao
+            $inputValidado->periodo_letivo,
+            $inputValidado->data_aula,
+            $inputValidado->mapeamentos_alunos,
+            $inputValidado->decisao_divergencias,
+            $inputValidado->mapeamentos_disciplinas
         );
+
+        // Registra a importação na trilha de ações somente quando concluída com sucesso
+        if (($resultado['status'] ?? 'sucesso') === 'sucesso') {
+            $executor = $request->user();
+            $turma->registrarAcao(
+                'csv_importado',
+                "Importou planilha CSV de notas e frequências na turma {$turma->nome_identificador}",
+                $executor instanceof User ? $executor : null,
+                [
+                    'periodo_aplicado' => $resultado['periodo_aplicado'] ?? null,
+                    'notas_sincronizadas' => $resultado['notas_sincronizadas'] ?? 0,
+                    'frequencias_sincronizadas' => $resultado['frequencias_sincronizadas'] ?? 0,
+                ]
+            );
+        }
 
         return (new RelatorioImportadoResource([
             'status' => $resultado['status'] ?? 'sucesso',
@@ -72,7 +90,6 @@ class EspecialistaDashboardController extends Controller
             'divergencias' => $resultado['divergencias'] ?? [],
             'disciplinas_pendentes' => $resultado['disciplinas_pendentes'] ?? [],
             'catalogo_disciplinas' => $resultado['catalogo_disciplinas'] ?? [],
-            'catalogo_ciclos' => $resultado['catalogo_ciclos'] ?? [],
             'dados' => $resultado,
         ]))->response()->setStatusCode(200);
     }
