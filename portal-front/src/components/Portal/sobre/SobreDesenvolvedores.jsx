@@ -23,7 +23,7 @@ const leaders = [
     // Centraliza perfeitamente o rosto (olhos/sorriso) dentro do avatar quadrado
     objectPosition: "50% 36%",
     // Link configurável para o portfólio pessoal do desenvolvedor
-    portfolioUrl: "https://github.com/",
+    portfolioUrl: "https://portfolio-da-ana.onrender.com/",
     // Redes sociais (substituir pelas URLs reais; rede omitida = ícone não aparece)
     social: {
       instagram: "https://www.instagram.com/l_anaazs?obrf=YTFlY3R2bDhheXFu",
