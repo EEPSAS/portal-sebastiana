@@ -1,9 +1,9 @@
 <?php
 
+use App\Models\Midia;
 use App\Models\Noticia;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 
 test('qualquer visitante pode listar notícias com paginação ou coleção completa via all=true', function () {
     $autor = User::factory()->adm()->create();
@@ -174,12 +174,14 @@ test('marcar nova notícia como destaque desmarca a notícia anterior', function
     expect($noticiaAntiga->fresh()->destaque)->toBeFalse();
 });
 
-test('especialista pode cadastrar notícia enviando arquivos de capa e miniatura', function () {
-    Storage::fake('public');
-
+test('especialista pode cadastrar notícia enviando arquivos de capa e miniatura persistidos no banco', function () {
     $especialista = User::factory()->especialista()->create();
-    $capa = UploadedFile::fake()->create('capa.jpg', 500, 'image/jpeg');
-    $miniatura = UploadedFile::fake()->create('mini.jpg', 200, 'image/jpeg');
+    // Bytes reais de uma imagem PNG 1x1 e GIF 1x1 (dispensa a extensão GD no ambiente de testes)
+    $pngValido = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', true);
+    $gifValido = base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', true);
+
+    $capa = UploadedFile::fake()->createWithContent('capa.png', (string) $pngValido);
+    $miniatura = UploadedFile::fake()->createWithContent('mini.gif', (string) $gifValido);
 
     $response = $this->actingAs($especialista, 'sanctum')
         ->post('/api/noticias', [
@@ -198,8 +200,80 @@ test('especialista pode cadastrar notícia enviando arquivos de capa e miniatura
 
     $noticia = Noticia::where('titulo', 'Oficina de Robótica 2026')->first();
     expect($noticia)->not->toBeNull();
-    expect($noticia->imagem)->toContain('noticias/capas/');
-    expect($noticia->miniatura)->toContain('noticias/miniaturas/');
-    Storage::disk('public')->assertExists($noticia->imagem);
-    Storage::disk('public')->assertExists($noticia->miniatura);
+    expect($noticia->getRawOriginal('imagem'))->toStartWith('midias/');
+    expect($noticia->getRawOriginal('miniatura'))->toStartWith('midias/');
+    expect($response->json('url_foto'))->toContain('/api/midias/');
+    expect($response->json('url_miniatura'))->toContain('/api/midias/');
+
+    // Verifica se a rota pública /api/midias/{id} entrega a imagem com cabeçalhos corretos
+    $idCapa = (int) substr((string) $noticia->getRawOriginal('imagem'), 7);
+    $idMiniatura = (int) substr((string) $noticia->getRawOriginal('miniatura'), 7);
+
+    $this->assertDatabaseHas('midias', ['id' => $idCapa]);
+    $this->assertDatabaseHas('midias', ['id' => $idMiniatura]);
+
+    $this->get("/api/midias/{$idCapa}")
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/png')
+        ->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
+
+    $this->get("/api/midias/{$idMiniatura}")
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/gif');
+});
+
+test('atualizar imagem da notícia substitui mídia antiga e excluir notícia remove mídias vinculadas', function () {
+    $adm = User::factory()->adm()->create();
+    $pngValido = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', true);
+    $capaOriginal = UploadedFile::fake()->createWithContent('original.png', $pngValido);
+
+    // 1. Cria notícia enviando apenas capa (miniatura herda a mesma mídia)
+    $createResponse = $this->actingAs($adm, 'sanctum')
+        ->post('/api/noticias', [
+            'titulo' => 'Feira Cultural',
+            'conteudo' => 'Detalhes da feira cultural da escola.',
+            'foto' => $capaOriginal,
+        ]);
+
+    $createResponse->assertCreated();
+    $noticia = Noticia::where('titulo', 'Feira Cultural')->firstOrFail();
+    $midiaOriginalId = (int) substr((string) $noticia->getRawOriginal('imagem'), 7);
+
+    // 2. Edita apenas o texto reenviando a mesma url_foto (não deve perder a referência interna midias/{id})
+    $this->actingAs($adm, 'sanctum')
+        ->putJson("/api/noticias/{$noticia->id}", [
+            'titulo' => 'Feira Cultural Atualizada',
+            'conteudo' => 'Novo conteúdo.',
+            'url_foto' => $createResponse->json('url_foto'),
+            'url_miniatura' => $createResponse->json('url_miniatura'),
+        ])
+        ->assertOk();
+
+    expect($noticia->fresh()->getRawOriginal('imagem'))->toBe("midias/{$midiaOriginalId}");
+    expect(Midia::find($midiaOriginalId))->not->toBeNull();
+
+    // 3. Substitui apenas a capa: a mídia antiga continua existindo pois ainda é usada pela miniatura
+    $novaCapa = UploadedFile::fake()->createWithContent('nova-capa.png', $pngValido);
+    $this->actingAs($adm, 'sanctum')
+        ->post("/api/noticias/{$noticia->id}", [
+            '_method' => 'PUT',
+            'titulo' => 'Feira Cultural Atualizada',
+            'conteudo' => 'Novo conteúdo.',
+            'foto' => $novaCapa,
+        ])
+        ->assertOk();
+
+    $noticia->refresh();
+    $novaMidiaId = (int) substr((string) $noticia->getRawOriginal('imagem'), 7);
+    expect($novaMidiaId)->not->toBe($midiaOriginalId);
+    expect(Midia::find($midiaOriginalId))->not->toBeNull();
+    expect(Midia::find($novaMidiaId))->not->toBeNull();
+
+    // 4. Exclui a notícia e confirma que ambas as mídias foram removidas do banco
+    $this->actingAs($adm, 'sanctum')
+        ->deleteJson("/api/noticias/{$noticia->id}")
+        ->assertOk();
+
+    expect(Midia::find($midiaOriginalId))->toBeNull();
+    expect(Midia::find($novaMidiaId))->toBeNull();
 });

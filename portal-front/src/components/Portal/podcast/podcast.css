@@ -371,10 +371,10 @@
 }
 
 
-/* Número grande do episódio */
+/* Marca d'água da turma/temporada no canto inferior direito do card */
 
 .portal-scope .portal-podcast__featured-card::after {
-    content: "03";
+    content: "26";
 
     position: absolute;
 
@@ -389,6 +389,68 @@
     color: rgba(255, 255, 255, 0.045);
 
     pointer-events: none;
+}
+
+/* Cabeçalho superior do card em destaque (ícone + tag) */
+.portal-scope .portal-podcast__featured-top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+/* Medalhão de ícone com destaque amarelo editorial */
+.portal-scope .portal-podcast__featured-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(235, 194, 0, 0.16);
+    border: 1px solid rgba(235, 194, 0, 0.4);
+    color: var(--color-yellow);
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+/* Texto descritivo do card em destaque */
+.portal-scope .portal-podcast__featured-desc {
+    position: relative;
+    z-index: 1;
+    max-width: 600px;
+    font-size: 0.92rem;
+    line-height: 1.65;
+    color: rgba(255, 255, 255, 0.86);
+    margin-bottom: 1rem;
+}
+
+/* Pílulas de metadados/pilares do podcast */
+.portal-scope .portal-podcast__featured-meta {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.portal-scope .portal-podcast__meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.75rem;
+    border-radius: var(--portal-radius-pill);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.portal-scope .portal-podcast__meta-pill i {
+    color: var(--color-yellow);
 }
 
 

@@ -75,8 +75,8 @@ const teamMembers = [
     portfolioUrl: "https://github.com/",
     // Redes sociais (substituir pelas URLs reais; rede omitida = ícone não aparece)
     social: {
-      instagram: "https://www.instagram.com/l_anaazs?obrf=YTFlY3R2bDhheXFu",
-      github: "https://github.com/",
+      instagram: "https://www.instagram.com/nt_cruz33/",
+      github: "https://github.com/natacruz176",
     },
   },
   {
@@ -88,7 +88,7 @@ const teamMembers = [
     // Redes sociais (substituir pelas URLs reais; rede omitida = ícone não aparece)
     social: {
       instagram: "https://www.instagram.com/rhaynner__09?srtk=bG1xOG80ZG9oNmhn",
-      github: "https://github.com/",
+      github: "https://github.com/rhaynnerg1010-sketch",
     },
   },
   {
@@ -115,7 +115,7 @@ const teamMembers = [
     // Redes sociais (substituir pelas URLs reais; rede omitida = ícone não aparece)
     social: {
       instagram: "https://www.instagram.com/caduxl_00909?xtok=cmtnbGVkeWVoNDEz",
-      github: "https://github.com/cadu22306-coder",
+      github: "https://github.com/cadutech07",
     },
   },
 ];

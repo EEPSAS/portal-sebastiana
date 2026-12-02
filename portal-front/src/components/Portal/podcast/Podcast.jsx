@@ -31,9 +31,9 @@ const PodcastSection = () => {
               A Radioatividade é o podcast oficial do Terceirão 2026, produzido pelos próprios estudantes para debater temas que importam: educação, carreira, sociedade, ciência e cidadania.
             </p>
 
-            <p  className="portal-podcast__btn-learn">
+            <a href="#Sobre-nos" className="portal-podcast__btn-learn">
               Saiba mais sobre o projeto
-            </p>
+            </a>
 
             <h3 className="portal-podcast__section-heading">
               Conheça a Radioatividade
@@ -69,22 +69,60 @@ const PodcastSection = () => {
 
           {/* COLUNA DIREITA: EPISÓDIOS & DESTAQUE */}
           <div className="col-12 col-lg-6">
-            {/* CARD GRANDE EM DESTAQUE */}
+            {/* CARD GRANDE EM DESTAQUE — Chamada institucional da temporada 2026 */}
             <div className="portal-podcast__featured-card">
-              <div>
-                <span className="portal-podcast__tag">EPISÓDIO EM DESTAQUE</span>
-                <h3 className="portal-podcast__featured-title">
-                  Ep. 01 – COMO FUNCIONA O PORTAL-SEBASTIANA
-                </h3>
-                <p>
-                 Os criadores do Portal Sebastiana explicam como funciona a plataforma, o que é possível fazer e como os estudantes podem se beneficiar dela.
-                </p>
+              <div className="portal-podcast__featured-top">
+                {/* Ícone em destaque com identidade visual do projeto Radioatividade */}
+                <div className="portal-podcast__featured-icon" aria-hidden="true">
+                  <i className="bi bi-broadcast"></i>
+                </div>
+                <span className="portal-podcast__tag">ESTÚDIO RADIOATIVIDADE • 2026</span>
               </div>
-              <div className="portal-podcast__featured-actions">
 
-                
-                <a href="https://youtu.be/DVkXXb2DGG4?is=eqgaOGd8ax8kGiHq" type="button" className="portal-podcast__btn-listen text-decoration-none" target="_blank"  >
-                  Ouvir episódio
+              <h3 className="portal-podcast__featured-title">
+                A Voz do Terceirão no Ar: Ideias, Histórias e Protagonismo
+              </h3>
+
+              <p className="portal-podcast__featured-desc">
+                Microfones ligados na EEPSAS! Um espaço feito de estudante para estudante,
+                reunindo bate-papos descontraídos, entrevistas com professores e debates sobre
+                educação, futuro e o dia a dia da nossa comunidade em Jaguaraçu.
+              </p>
+
+              {/* Selos rápidos com os pilares do programa */}
+              <div className="portal-podcast__featured-meta">
+                <span className="portal-podcast__meta-pill">
+                  <i className="bi bi-mic-fill" aria-hidden="true"></i>
+                  Entrevistas &amp; Debates
+                </span>
+                <span className="portal-podcast__meta-pill">
+                  <i className="bi bi-soundwave" aria-hidden="true"></i>
+                  Produção Estudantil
+                </span>
+                <span className="portal-podcast__meta-pill">
+                  <i className="bi bi-stars" aria-hidden="true"></i>
+                  Terceirão 2026
+                </span>
+              </div>
+
+              <div className="portal-podcast__featured-actions">
+                <a
+                  href="https://youtu.be/DVkXXb2DGG4?is=eqgaOGd8ax8kGiHq"
+                  className="portal-podcast__btn-listen text-decoration-none"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <i className="bi bi-play-circle-fill" aria-hidden="true"></i>
+                  Assistir no YouTube
+                </a>
+                <a
+                  href="https://www.instagram.com/eepsas26/"
+                  className="portal-podcast__btn-youtube text-decoration-none"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <i className="bi bi-instagram me-2" aria-hidden="true"></i>
+                  Acompanhar @eepsas26
                 </a>
               </div>
             </div>
@@ -103,29 +141,7 @@ const PodcastSection = () => {
                 </a>
                 <div className="portal-podcast__episode-info">
                   <h4 className="portal-podcast__episode-title">
-                    Ep. 01 Entrevista com os professores do técnico 
-                  </h4>
-                </div>
-              </div>
-
-              <div className="portal-podcast__episode-item">
-               <a href="https://youtu.be/DVkXXb2DGG4?is=eqgaOGd8ax8kGiHq" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 2" target="_blank">
-                  ▶
-                </a>
-                <div className="portal-podcast__episode-info">
-                  <h4 className="portal-podcast__episode-title">
-                    Ep. 02 - Entrevista com o professor de física
-                  </h4>
-                </div>
-              </div>
-
-              <div className="portal-podcast__episode-item">
-                <a href="https://youtu.be/DVkXXb2DGG4?is=eqgaOGd8ax8kGiHq" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 2" target="_blank">
-                  ▶
-                </a>
-                <div className="portal-podcast__episode-info">
-                  <h4 className="portal-podcast__episode-title">
-                    Ep. 03 - O que esperar da Copa do Mundo 
+                    Ep. 01 Oque esperar da copa do mundo?
                   </h4>
                 </div>
               </div>
