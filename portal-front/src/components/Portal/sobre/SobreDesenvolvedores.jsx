@@ -39,7 +39,7 @@ const leaders = [
     photo: "/img/teixeira-perfil.png",
     objectPosition: "center 22%",
     // Link configurável para o portfólio pessoal do desenvolvedor
-    portfolioUrl: "https://yasminxst.github.io/Portif-lioDaYas/",
+    portfolioUrl: "https://yasmin-8qox.onrender.com/",
     // Redes sociais (substituir pelas URLs reais; rede omitida = ícone não aparece)
     social: {
       instagram: "https://www.instagram.com/yasminxst0/",
