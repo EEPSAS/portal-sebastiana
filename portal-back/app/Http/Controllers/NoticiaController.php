@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreNoticiaRequest;
 use App\Http\Requests\UpdateNoticiaRequest;
 use App\Http\Resources\NoticiaResource;
+use App\Models\Midia;
 use App\Models\Noticia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -75,18 +77,22 @@ class NoticiaController extends Controller
                 ? $data['descricao']
                 : substr(strip_tags($data['conteudo'] ?? ''), 0, 160);
 
-            // Processamento do upload da Imagem de Capa (Principal)
+            // Processamento do upload da Imagem de Capa (persistida no banco na tabela `midias`)
             if ($request->hasFile('foto')) {
-                $caminhoCapa = $request->file('foto')->store('noticias/capas', 'public');
-                $data['imagem'] = $caminhoCapa;
+                $arquivoCapa = $request->file('foto');
+                if ($arquivoCapa instanceof UploadedFile) {
+                    $data['imagem'] = $this->salvarMidia($arquivoCapa);
+                }
             } elseif (! empty($data['url_foto'])) {
                 $data['imagem'] = $data['url_foto'];
             }
 
-            // Processamento do upload da Imagem Miniatura
+            // Processamento do upload da Imagem Miniatura (persistida no banco na tabela `midias`)
             if ($request->hasFile('miniatura_arquivo')) {
-                $caminhoMiniatura = $request->file('miniatura_arquivo')->store('noticias/miniaturas', 'public');
-                $data['miniatura'] = $caminhoMiniatura;
+                $arquivoMiniatura = $request->file('miniatura_arquivo');
+                if ($arquivoMiniatura instanceof UploadedFile) {
+                    $data['miniatura'] = $this->salvarMidia($arquivoMiniatura);
+                }
             } elseif (! empty($data['url_miniatura'])) {
                 $data['miniatura'] = $data['url_miniatura'];
             } elseif (! empty($data['imagem'])) {
@@ -131,25 +137,36 @@ class NoticiaController extends Controller
         DB::transaction(function () use ($request, $noticia): void {
             $data = $request->validated();
 
+            // Guarda os valores originais antes da atualização para limpar mídias substituídas
+            $imagemAnterior = $noticia->getRawOriginal('imagem');
+            $miniaturaAnterior = $noticia->getRawOriginal('miniatura');
+            $urlFotoAtual = $noticia->url_foto;
+            $urlMiniaturaAtual = $noticia->url_miniatura;
+
             // Processamento do upload da nova Capa (se enviada)
             if ($request->hasFile('foto')) {
-                // Remove imagem física anterior se armazenada localmente
-                if (! empty($noticia->getRawOriginal('imagem')) && ! str_starts_with($noticia->getRawOriginal('imagem'), 'http') && Storage::disk('public')->exists($noticia->getRawOriginal('imagem'))) {
-                    Storage::disk('public')->delete($noticia->getRawOriginal('imagem'));
+                $arquivoCapa = $request->file('foto');
+                if ($arquivoCapa instanceof UploadedFile) {
+                    $data['imagem'] = $this->salvarMidia($arquivoCapa);
                 }
-                $data['imagem'] = $request->file('foto')->store('noticias/capas', 'public');
             } elseif (array_key_exists('url_foto', $data)) {
-                $data['imagem'] = $data['url_foto'];
+                // Evita sobrescrever a referência interna `midias/{id}` quando o front reenvia a mesma URL atual
+                if ($data['url_foto'] !== $urlFotoAtual) {
+                    $data['imagem'] = $data['url_foto'];
+                }
             }
 
             // Processamento do upload da nova Miniatura (se enviada)
             if ($request->hasFile('miniatura_arquivo')) {
-                if (! empty($noticia->getRawOriginal('miniatura')) && ! str_starts_with($noticia->getRawOriginal('miniatura'), 'http') && Storage::disk('public')->exists($noticia->getRawOriginal('miniatura'))) {
-                    Storage::disk('public')->delete($noticia->getRawOriginal('miniatura'));
+                $arquivoMiniatura = $request->file('miniatura_arquivo');
+                if ($arquivoMiniatura instanceof UploadedFile) {
+                    $data['miniatura'] = $this->salvarMidia($arquivoMiniatura);
                 }
-                $data['miniatura'] = $request->file('miniatura_arquivo')->store('noticias/miniaturas', 'public');
             } elseif (array_key_exists('url_miniatura', $data)) {
-                $data['miniatura'] = $data['url_miniatura'];
+                // Evita sobrescrever a referência interna `midias/{id}` quando o front reenvia a mesma URL atual
+                if ($data['url_miniatura'] !== $urlMiniaturaAtual) {
+                    $data['miniatura'] = $data['url_miniatura'];
+                }
             }
 
             // Limpa chaves auxiliares de arquivos do payload antes do update
@@ -163,6 +180,18 @@ class NoticiaController extends Controller
             }
 
             $noticia->update($data);
+
+            // Remove mídias antigas que não estão mais referenciadas nem na capa nem na miniatura
+            $imagemAtual = $noticia->getRawOriginal('imagem');
+            $miniaturaAtual = $noticia->getRawOriginal('miniatura');
+
+            if (is_string($imagemAnterior) && $imagemAnterior !== $imagemAtual && $imagemAnterior !== $miniaturaAtual) {
+                $this->removerMidia($imagemAnterior);
+            }
+
+            if (is_string($miniaturaAnterior) && $miniaturaAnterior !== $imagemAnterior && $miniaturaAnterior !== $miniaturaAtual && $miniaturaAnterior !== $imagemAtual) {
+                $this->removerMidia($miniaturaAnterior);
+            }
         });
 
         $noticia->load('autor:id,name,nickname');
@@ -183,10 +212,68 @@ class NoticiaController extends Controller
             return response()->json(['message' => 'Não autorizado a remover notícias escolares.'], 403);
         }
 
-        $noticia->delete();
+        DB::transaction(function () use ($noticia): void {
+            $imagem = $noticia->getRawOriginal('imagem');
+            $miniatura = $noticia->getRawOriginal('miniatura');
+
+            $noticia->delete();
+
+            // Remove as mídias vinculadas à notícia excluída para não deixar registros órfãos no banco
+            if (is_string($imagem)) {
+                $this->removerMidia($imagem);
+            }
+
+            if (is_string($miniatura) && $miniatura !== $imagem) {
+                $this->removerMidia($miniatura);
+            }
+        });
 
         return response()->json([
             'message' => 'Notícia removida com sucesso.',
         ], 200);
+    }
+
+    /**
+     * Persiste um arquivo de imagem na tabela `midias` em Base64 e retorna sua referência interna.
+     */
+    private function salvarMidia(UploadedFile $arquivo): string
+    {
+        $conteudo = $arquivo->get();
+
+        if ($conteudo === false) {
+            throw new \RuntimeException('Não foi possível ler o conteúdo da imagem enviada.');
+        }
+
+        $midia = Midia::create([
+            'nome_original' => $arquivo->getClientOriginalName(),
+            'mime_type' => $arquivo->getMimeType() ?? $arquivo->getClientMimeType(),
+            'conteudo_base64' => base64_encode($conteudo),
+            'tamanho' => strlen($conteudo),
+        ]);
+
+        return 'midias/'.$midia->id;
+    }
+
+    /**
+     * Remove uma mídia do banco de dados (ou do disco local legado, caso exista).
+     */
+    private function removerMidia(string $referencia): void
+    {
+        if (empty($referencia) || str_starts_with($referencia, 'http://') || str_starts_with($referencia, 'https://')) {
+            return;
+        }
+
+        if (str_starts_with($referencia, 'midias/')) {
+            $midiaId = (int) substr($referencia, 7);
+            if ($midiaId > 0) {
+                Midia::whereKey($midiaId)->delete();
+            }
+
+            return;
+        }
+
+        if (Storage::disk('public')->exists($referencia)) {
+            Storage::disk('public')->delete($referencia);
+        }
     }
 }

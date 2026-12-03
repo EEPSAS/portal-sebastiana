@@ -54,19 +54,10 @@ class Noticia extends Model
         $this->attributes['imagem'] = $value;
     }
 
-    // Accessor: Disponibiliza a imagem sob a chave padronizada 'url_foto', resolvendo storage local se necessário
+    // Accessor: Disponibiliza a imagem sob a chave padronizada 'url_foto', resolvendo mídia do banco ou storage legado
     public function getUrlFotoAttribute(): ?string
     {
-        $valor = $this->attributes['imagem'] ?? null;
-        if (empty($valor)) {
-            return null;
-        }
-
-        if (str_starts_with($valor, 'http://') || str_starts_with($valor, 'https://')) {
-            return $valor;
-        }
-
-        return asset('storage/'.$valor);
+        return $this->resolverUrlImagem($this->attributes['imagem'] ?? null);
     }
 
     // Mutator: Mapeia o atributo da API 'url_miniatura' para a coluna 'miniatura' no banco
@@ -75,18 +66,32 @@ class Noticia extends Model
         $this->attributes['miniatura'] = $value;
     }
 
-    // Accessor: Disponibiliza a miniatura sob a chave padronizada 'url_miniatura', resolvendo storage local
+    // Accessor: Disponibiliza a miniatura sob a chave padronizada 'url_miniatura', com fallback para a capa
     public function getUrlMiniaturaAttribute(): ?string
     {
         $valor = $this->attributes['miniatura'] ?? $this->attributes['imagem'] ?? null;
+
+        return $this->resolverUrlImagem($valor);
+    }
+
+    // Resolve o caminho salvo no banco para uma URL pública acessível pelo navegador
+    private function resolverUrlImagem(?string $valor): ?string
+    {
         if (empty($valor)) {
             return null;
         }
 
+        // Mantém intactas URLs externas já completas
         if (str_starts_with($valor, 'http://') || str_starts_with($valor, 'https://')) {
             return $valor;
         }
 
+        // Referências persistidas na tabela `midias` são servidas pela rota pública /api/midias/{id}
+        if (str_starts_with($valor, 'midias/')) {
+            return url('api/'.$valor);
+        }
+
+        // Compatibilidade com caminhos legados armazenados no disco local
         return asset('storage/'.$valor);
     }
 
