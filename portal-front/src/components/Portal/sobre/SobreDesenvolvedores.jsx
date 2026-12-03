@@ -60,7 +60,7 @@ const teamMembers = [
     photo: "/img/davi-perfil.png",
     // Enquadramento no terço superior para evitar corte da cabeça
     objectPosition: "center 20%",
-    portfolioUrl: "https://github.com/",
+    portfolioUrl: "https://portfolio-do-davi.onrender.com/",
     // Redes sociais (substituir pelas URLs reais; rede omitida = ícone não aparece)
     social: {
       instagram: "https://www.instagram.com/5davi.almeida?obrf=MXF4bTdscWl6bmV6dw==",
