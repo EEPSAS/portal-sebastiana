@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\EmprestimoStatus;
 use App\Enums\UserRole;
 use App\Models\Disciplina;
+use App\Models\Emprestimo;
 use App\Models\Evento;
 use App\Models\Frequencia;
 use App\Models\Matricula;
@@ -78,6 +80,37 @@ class NotificacaoService
 
         if ($destinatarios->isNotEmpty()) {
             Notification::send($destinatarios, new NotificacaoPortal($payload));
+        }
+    }
+
+    /**
+     * Avisa a equipe da biblioteca sobre uma nova solicitação sem expor o pedido a outros perfis.
+     */
+    public function notificarSolicitacaoEmprestimo(Emprestimo $emprestimo): void
+    {
+        $emprestimo->loadMissing(['livro', 'usuario']);
+        $eventKey = "emprestimo:solicitacao:{$emprestimo->id_emprestimo}";
+        $payload = [
+            'titulo' => "Livro solicitado: {$emprestimo->livro->titulo}",
+            'assunto' => "{$emprestimo->usuario->name} solicitou o livro \"{$emprestimo->livro->titulo}\". Pedido #{$emprestimo->id_emprestimo}.",
+            'tipo' => 'emprestimo',
+            'origem' => 'sistema',
+            'prioridade' => 'importante',
+            'criador_id' => $emprestimo->usuario_id,
+            'criador_nome' => $emprestimo->usuario->name,
+            'event_key' => $eventKey,
+        ];
+
+        $bibliotecarias = User::query()
+            ->where('ativo', true)
+            ->where(function ($query) {
+                $query->where('role', UserRole::BIBLIOTECARIA->value)
+                    ->orWhereHas('roleModel', fn ($roleQuery) => $roleQuery->whereIn('slug', ['bibliotecaria', 'bibliotecario']));
+            })
+            ->get();
+
+        foreach ($bibliotecarias as $bibliotecaria) {
+            $this->enviarUmaVez($bibliotecaria, $payload);
         }
     }
 
@@ -217,7 +250,8 @@ class NotificacaoService
                 }
 
                 $percentual = ((float) $nota->valor_nota / (float) $nota->valor_maximo) * 100;
-                $categoria = $percentual < 60 ? 'alerta' : ($percentual >= 80 ? 'destaque' : null);
+                // Só notas de risco (< 60%) geram aviso; desempenho bom não notifica ninguém.
+                $categoria = $percentual < 60 ? 'alerta' : null;
                 if ($categoria === null) {
                     continue;
                 }
@@ -225,12 +259,8 @@ class NotificacaoService
                 $percentualFormatado = number_format($percentual, 1, ',', '.');
                 $notaFormatada = number_format((float) $nota->valor_nota, 2, ',', '.');
                 $maximoFormatado = number_format((float) $nota->valor_maximo, 2, ',', '.');
-                $titulo = $categoria === 'alerta'
-                    ? "Atenção à nota em {$disciplina->nome}"
-                    : "Bom desempenho em {$disciplina->nome}";
-                $assuntoAluno = $categoria === 'alerta'
-                    ? "Sua nota foi {$notaFormatada} de {$maximoFormatado} ({$percentualFormatado}%). Consulte seu boletim e converse com a equipe pedagógica."
-                    : "Sua nota foi {$notaFormatada} de {$maximoFormatado} ({$percentualFormatado}%). Continue se dedicando!";
+                $titulo = "Atenção à nota em {$disciplina->nome}";
+                $assuntoAluno = "Sua nota foi {$notaFormatada} de {$maximoFormatado} ({$percentualFormatado}%). Consulte seu boletim e converse com a equipe pedagógica.";
                 $eventKey = "academico:nota:{$nota->id_nota}:{$categoria}";
                 $payload = [
                     'titulo' => $titulo,
@@ -345,6 +375,10 @@ class NotificacaoService
     {
         $tipo = $dados['destinatario_tipo'];
 
+        if ($autor->isBibliotecaria() && $tipo !== 'aluno') {
+            abort(403, 'A Bibliotecária só pode notificar individualmente os estudantes da lista de devoluções.');
+        }
+
         if ($tipo === 'geral' && ! ($autor->isEspecialista() || $autor->isAdm())) {
             abort(403, 'Somente Especialista ou Administrador pode enviar comunicados gerais.');
         }
@@ -368,6 +402,27 @@ class NotificacaoService
             throw ValidationException::withMessages([
                 'aluno_id' => 'As notificações individuais desta tela devem ser enviadas a um aluno.',
             ]);
+        }
+
+        if ($autor->isBibliotecaria()) {
+            $prazoLimite = now()->addDays(3)->toDateString();
+            // Considera como empréstimo em posse do aluno os status ativos de retirada (entregue, renovado e atrasado)
+            $temDevolucaoProxima = Emprestimo::query()
+                ->where('usuario_id', $aluno->id)
+                ->whereIn('status', [
+                    EmprestimoStatus::ENTREGUE->value,
+                    EmprestimoStatus::RENOVADO->value,
+                    EmprestimoStatus::ATRASADO->value,
+                ])
+                ->where(function ($query) use ($prazoLimite) {
+                    $query->where('status', EmprestimoStatus::ATRASADO->value)
+                        ->orWhereDate('data_prevista_devolucao', '<=', $prazoLimite);
+                })
+                ->exists();
+
+            if (! $temDevolucaoProxima) {
+                abort(403, 'A Bibliotecária só pode notificar estudantes listados nas devoluções próximas.');
+            }
         }
 
         $turmasAtivas = Matricula::query()

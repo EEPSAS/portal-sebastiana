@@ -14,7 +14,10 @@ export function useDashboardEspecialista() {
   const [frequencias, setFrequencias] = useState([]);
   const [disciplinasDocente, setDisciplinasDocente] = useState([]);
   const [updates, setUpdates] = useState([]);
+  const [divisaoSelecionada, setDivisaoSelecionada] = useState("");
+  const [periodoContexto, setPeriodoContexto] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadingEtapa, setLoadingEtapa] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -22,11 +25,12 @@ export function useDashboardEspecialista() {
 
     async function carregarPainelGeral() {
       try {
-        setLoading(true);
+        // Indica carregamento de etapa apenas se já existirem cards carregados (evita spinner de tela inteira)
+        setLoadingEtapa(true);
         setError(null);
 
         // Realiza uma única chamada ao backend e distribui as fatias do payload para os estados locais
-        const payload = await fetchDashboardGeral();
+        const payload = await fetchDashboardGeral({ divisao: divisaoSelecionada });
 
         if (!isMounted) return;
 
@@ -34,7 +38,17 @@ export function useDashboardEspecialista() {
         setMedias(payload?.resumo_turmas?.medias || []);
         setFrequencias(payload?.resumo_turmas?.frequencias || []);
         setDisciplinasDocente(payload?.disciplinas_docente || []);
-        setUpdates(payload?.ultimas_atualizacoes || []);
+
+        // Preserva a lista e a referência de atualizações caso já tenham sido carregadas,
+        // garantindo que filtros de etapas avaliativas nunca causem reload no feed de notificações
+        setUpdates((anteriores) => {
+          if (anteriores && anteriores.length > 0) {
+            return anteriores;
+          }
+          return payload?.ultimas_notificacoes || [];
+        });
+
+        setPeriodoContexto(payload?.periodo_contexto || null);
       } catch (err) {
         if (isMounted) {
           setError(err.message || "Erro ao carregar os indicadores do painel geral.");
@@ -42,6 +56,7 @@ export function useDashboardEspecialista() {
       } finally {
         if (isMounted) {
           setLoading(false);
+          setLoadingEtapa(false);
         }
       }
     }
@@ -51,7 +66,7 @@ export function useDashboardEspecialista() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [divisaoSelecionada]);
 
   return {
     cards,
@@ -59,7 +74,11 @@ export function useDashboardEspecialista() {
     frequencias,
     disciplinasDocente,
     updates,
+    divisaoSelecionada,
+    setDivisaoSelecionada,
+    periodoContexto,
     loading,
+    loadingEtapa,
     error,
   };
 }

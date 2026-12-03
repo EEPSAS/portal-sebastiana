@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Horario;
 use App\Models\HorarioAula;
 use App\Models\Turma;
+use App\Models\Turno;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -78,6 +79,10 @@ class HorarioService
 
     public function gerar(Turma $turma): Horario
     {
+        // Reconcilia e limpa vínculos órfãos da turma com seu Ciclo antes da transação,
+        // garantindo que a limpeza persista mesmo que ainda faltem professores em algumas matérias.
+        $turma->herdarDisciplinasDoCiclo();
+
         return DB::transaction(function () use ($turma): Horario {
             // O bloqueio por ano impede duas grades simultâneas de reservar o mesmo professor.
             Turma::query()
@@ -91,8 +96,9 @@ class HorarioService
 
             $turma->load(['turmaDisciplinas.disciplina', 'turmaDisciplinas.professor']);
             $atribuicoes = $this->validarCurriculo($turma);
-            $usoExistente = $this->usoDeOutrasTurmas($turma->ano_letivo, $turma->id_turma);
-            $grade = $this->buscarGrade($atribuicoes, $usoExistente['ocupacoes'], $usoExistente['cargas_diarias']);
+            $maxAulasPorDia = $this->calcularMaxAulasPorDia($turma, $atribuicoes);
+            $usoExistente = $this->usoDeOutrasTurmas($turma->ano_letivo, $turma->id_turma, $turma);
+            $grade = $this->buscarGrade($atribuicoes, $usoExistente['ocupacoes'], $usoExistente['cargas_diarias'], $maxAulasPorDia);
 
             if ($grade === null) {
                 throw ValidationException::withMessages([
@@ -117,6 +123,215 @@ class HorarioService
 
             return $horario->load(['aulas.disciplina', 'aulas.professor']);
         });
+    }
+
+    /**
+     * Gera os horários escolares simultaneamente para todas as turmas de um Turno específico.
+     * Garante que não haja choques de professores entre as turmas do mesmo turno.
+     *
+     * @return Collection<int, Horario>
+     */
+    public function gerarPorTurno(string $turno, int $anoLetivo): Collection
+    {
+        $turmas = Turma::query()
+            ->where('ano_letivo', $anoLetivo)
+            ->where('status', 'Ativa')
+            ->where('turno', $turno)
+            ->get();
+
+        if ($turmas->isEmpty()) {
+            throw ValidationException::withMessages([
+                'turno' => "Nenhuma turma ativa encontrada para o turno '{$turno}' no ano letivo {$anoLetivo}.",
+            ]);
+        }
+
+        return $this->gerarMultiplas($turmas, $anoLetivo);
+    }
+
+    /**
+     * Gera os horários escolares para todas as turmas ativas da escola no ano letivo.
+     * Processa cada turno em conjunto e sincroniza as cargas diárias globais dos docentes.
+     *
+     * @return Collection<int, Horario>
+     */
+    public function gerarTodas(int $anoLetivo): Collection
+    {
+        $turmas = Turma::query()
+            ->where('ano_letivo', $anoLetivo)
+            ->where('status', 'Ativa')
+            ->get();
+
+        if ($turmas->isEmpty()) {
+            throw ValidationException::withMessages([
+                'ano_letivo' => "Nenhuma turma ativa cadastrada no ano letivo {$anoLetivo}.",
+            ]);
+        }
+
+        return $this->gerarMultiplas($turmas, $anoLetivo);
+    }
+
+    /**
+     * Motor de geração simultânea multi-turma com resolução de restrições por retrocesso (backtracking).
+     *
+     * @param  Collection<int, Turma>|array<int, Turma>  $turmas
+     * @return Collection<int, Horario>
+     */
+    public function gerarMultiplas(Collection|array $turmas, int $anoLetivo): Collection
+    {
+        $turmasColecao = $turmas instanceof Collection ? $turmas : collect($turmas);
+
+        if ($turmasColecao->isEmpty()) {
+            return new Collection;
+        }
+
+        return DB::transaction(function () use ($turmasColecao, $anoLetivo): Collection {
+            // O bloqueio impede geração concorrente sobre as mesmas turmas
+            Turma::query()
+                ->where('ano_letivo', $anoLetivo)
+                ->orderBy('id_turma')
+                ->lockForUpdate()
+                ->get(['id_turma']);
+
+            $turmasIds = $turmasColecao->pluck('id_turma')->all();
+            $usoExistente = $this->usoDeOutrasTurmas($anoLetivo, $turmasIds);
+
+            // 1. Sincroniza vínculos do Ciclo e valida o currículo de cada turma do lote
+            $turmasDados = [];
+            foreach ($turmasColecao as $turma) {
+                $turma->herdarDisciplinasDoCiclo();
+                $turma->load(['turmaDisciplinas.disciplina', 'turmaDisciplinas.professor']);
+                $atribuicoes = $this->validarCurriculo($turma);
+
+                $turmasDados[] = [
+                    'turma' => $turma,
+                    'atribuicoes' => $atribuicoes,
+                    'total_aulas' => array_sum(array_column($atribuicoes, 'aulas_semanais')),
+                    'max_aulas_dia' => $this->calcularMaxAulasPorDia($turma, $atribuicoes),
+                ];
+            }
+
+            // 2. Ordena as turmas colocando primeiro as mais restritas (maior número de aulas)
+            usort($turmasDados, fn ($a, $b) => $b['total_aulas'] <=> $a['total_aulas']);
+
+            // Mapeia previamente os horários de início e término de cada turma do lote para checagem rápida de choques
+            $turnosCache = Turno::all()->keyBy(fn ($t) => strtolower($t->id));
+            $horariosPorTurmaId = [];
+            foreach ($turmasColecao as $t) {
+                $horariosPorTurmaId[$t->id_turma] = $this->mapearHorariosTurno($t->turno, $turnosCache);
+            }
+
+            // 3. Executa a resolução multi-turma com backtracking
+            $gradesPorTurma = $this->resolverGradesMultiplas(
+                $turmasDados,
+                0,
+                $usoExistente['ocupacoes'],
+                $usoExistente['cargas_diarias'],
+                $horariosPorTurmaId
+            );
+
+            if ($gradesPorTurma === null) {
+                throw ValidationException::withMessages([
+                    'horario' => 'Não foi possível encontrar uma grade válida sem conflito de professores entre as turmas selecionadas. Revise a alocação docente e a disponibilidade dos professores.',
+                ]);
+            }
+
+            // 4. Persiste atomicamente as grades geradas para todas as turmas
+            $horariosSalvos = new Collection;
+            foreach ($gradesPorTurma as $turmaId => $gradeAulas) {
+                $horario = Horario::query()->firstOrNew([
+                    'turma_id' => $turmaId,
+                    'ano_letivo' => $anoLetivo,
+                ]);
+                $horario->status = 'em_montagem';
+                $horario->save();
+                $horario->aulas()->delete();
+
+                foreach ($gradeAulas as $aula) {
+                    $horario->aulas()->create($aula);
+                }
+
+                $horario->update(['status' => 'concluido']);
+                $horariosSalvos->push($horario->load(['aulas.disciplina', 'aulas.professor']));
+            }
+
+            return $horariosSalvos;
+        });
+    }
+
+    /**
+     * Resolução recursiva com retrocesso entre turmas para garantir que escolhas de uma turma
+     * não impeçam as turmas subsequentes de encontrar horários válidos.
+     *
+     * @param  array<int, array{turma: Turma, atribuicoes: array, total_aulas: int, max_aulas_dia: int}>  $turmasLista
+     * @param  array<int, array<int, array<int, bool>>>  $ocupacoes
+     * @param  array<int, array<int, int>>  $cargasDiarias
+     * @param  array<int, array<int, array{inicio: string, fim: string}>>  $horariosPorTurmaId
+     * @return array<int, array>|null
+     */
+    private function resolverGradesMultiplas(
+        array $turmasLista,
+        int $indice,
+        array $ocupacoes,
+        array $cargasDiarias,
+        array $horariosPorTurmaId = []
+    ): ?array {
+        if ($indice >= count($turmasLista)) {
+            return [];
+        }
+
+        $itemAtual = $turmasLista[$indice];
+        $turma = $itemAtual['turma'];
+        $atribuicoes = $itemAtual['atribuicoes'];
+        $maxAulasPorDia = $itemAtual['max_aulas_dia'] ?? 6;
+        $horariosTurmaAtual = $horariosPorTurmaId[$turma->id_turma] ?? [];
+
+        // Tenta até 6 variações de grade para a turma atual
+        $maxTentativas = 6;
+        for ($t = 0; $t < $maxTentativas; $t++) {
+            $grade = $this->buscarGrade($atribuicoes, $ocupacoes, $cargasDiarias, $maxAulasPorDia);
+            if ($grade === null) {
+                return null;
+            }
+
+            $novasOcupacoes = $ocupacoes;
+            $novasCargas = $cargasDiarias;
+
+            foreach ($grade as $aula) {
+                $profId = (int) $aula['professor_id'];
+                $dia = (int) $aula['dia_semana'];
+                $periodo = (int) $aula['aula_numero'];
+                $novasCargas[$profId][$dia] = ($novasCargas[$profId][$dia] ?? 0) + 1;
+
+                // Propaga a ocupação para as próximas turmas
+                $faixaAula = $horariosTurmaAtual[$periodo] ?? null;
+                $proximaTurma = $turmasLista[$indice + 1]['turma'] ?? null;
+                $horariosProxima = $proximaTurma ? ($horariosPorTurmaId[$proximaTurma->id_turma] ?? []) : [];
+
+                if ($faixaAula && ! empty($horariosProxima)) {
+                    foreach ($horariosProxima as $periodoProx => $faixaProx) {
+                        if ($this->horariosColidem($faixaProx, $faixaAula)) {
+                            $novasOcupacoes[$profId][$dia][$periodoProx] = true;
+                        }
+                    }
+                } else {
+                    $novasOcupacoes[$profId][$dia][$periodo] = true;
+                }
+            }
+
+            $restoGrades = $this->resolverGradesMultiplas(
+                $turmasLista,
+                $indice + 1,
+                $novasOcupacoes,
+                $novasCargas,
+                $horariosPorTurmaId
+            );
+
+            if ($restoGrades !== null) {
+                return [$turma->id_turma => $grade] + $restoGrades;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -190,7 +405,7 @@ class HorarioService
             }
 
             $gradeAtualizada = $horario->aulas()->get();
-            $usoExistente = $this->usoDeOutrasTurmas($horario->ano_letivo, $horario->turma_id);
+            $usoExistente = $this->usoDeOutrasTurmas($horario->ano_letivo, $horario->turma_id, $horario->turma);
             $this->validarGradeEditada($gradeAtualizada, $usoExistente);
 
             return $horario->load(['aulas.disciplina', 'aulas.professor']);
@@ -213,9 +428,28 @@ class HorarioService
         $atribuicoes = [];
         $erros = [];
 
+        $disciplinasPermitidasIds = null;
+        if ($turma->ciclo_id !== null) {
+            $idsDoCiclo = $turma->ciclo()
+                ->with('disciplinas:id_disciplina')
+                ->first()
+                ?->disciplinas
+                ?->pluck('id_disciplina')
+                ?->map(fn ($id) => (int) $id)
+                ?->all() ?? [];
+
+            if (! empty($idsDoCiclo)) {
+                $disciplinasPermitidasIds = array_flip($idsDoCiclo);
+            }
+        }
+
         foreach ($turma->turmaDisciplinas as $vinculo) {
             $disciplina = $vinculo->disciplina;
             if (! $disciplina) {
+                continue;
+            }
+
+            if ($disciplinasPermitidasIds !== null && ! isset($disciplinasPermitidasIds[(int) $disciplina->id_disciplina])) {
                 continue;
             }
 
@@ -230,10 +464,6 @@ class HorarioService
 
             // Aulas semanais vindas diretamente do cadastro da disciplina (ou derivadas de 40 semanas letivas)
             $aulasSemanais = (int) ($disciplina->aulas_semanais ?: intdiv(max(40, (int) $disciplina->carga_horaria_anual), 40));
-
-            if ($aulasSemanais < 1 || $aulasSemanais > 30) {
-                $erros[] = "A disciplina {$disciplina->nome} possui quantidade de aulas semanais inválida ({$aulasSemanais}).";
-            }
 
             // Tenta recuperar o professor titular da disciplina caso a alocação da turma esteja sem professor
             $professor = $vinculo->professor;
@@ -260,15 +490,37 @@ class HorarioService
             $erros[] = 'Nenhuma disciplina vinculada à turma ou ao seu Ciclo Escolar.';
         }
 
+        // Obtém os parâmetros operacionais dinâmicos do turno configurado
+        $turno = (new Turno)->resolveRouteBinding($turma->turno);
+        $aulasPorDiaTurno = 0;
+        if ($turno) {
+            $gradeTurno = $turno->obterGradeHorarios();
+            $aulasNoTurno = count(array_filter($gradeTurno, fn ($i) => empty($i['is_intervalo'])));
+            $aulasPorDiaTurno = $aulasNoTurno > 0 ? $aulasNoTurno : (int) $turno->quantidade_aulas;
+        }
+
+        $aulasPorDiaTurno = $aulasPorDiaTurno > 0 ? $aulasPorDiaTurno : 6;
+        $capacidadeSemanalTurno = $aulasPorDiaTurno * 5; // 5 dias letivos por semana (segunda a sexta)
+        $nomeTurno = $turno?->nome ?? ($turma->turno ?: 'Turno Padrão');
+
+        // Valida se alguma disciplina excede a capacidade semanal total do turno
+        foreach ($atribuicoes as $atrib) {
+            if ($atrib['aulas_semanais'] < 1 || $atrib['aulas_semanais'] > $capacidadeSemanalTurno) {
+                $erros[] = "A carga horária semanal ({$atrib['aulas_semanais']} aulas) excede o limite do turno {$nomeTurno} ({$capacidadeSemanalTurno} aulas semanais).";
+            }
+        }
+
         $totalAulas = array_sum(array_column($atribuicoes, 'aulas_semanais'));
 
-        // Se a turma está vinculada a um Ciclo Escolar dinâmico, permite gerar grade com até 30 aulas semanais;
-        // para turmas sem ciclo (modo legado), exige a grade completa de 30 aulas semanais.
+        // Se a turma está vinculada a um Ciclo Escolar dinâmico, confere contra a capacidade semanal real do turno configurado
         if ($turma->ciclo_id !== null) {
-            if ($totalAulas < 1 || $totalAulas > 30) {
-                $erros[] = "A soma de aulas semanais do ciclo deve estar entre 1 e 30 aulas; atual: {$totalAulas}.";
+            if ($totalAulas < 1) {
+                $erros[] = 'A grade curricular do ciclo não possui aulas semanais vinculadas.';
+            } elseif ($totalAulas > $capacidadeSemanalTurno) {
+                $erros[] = "A soma de aulas semanais do ciclo ({$totalAulas} aulas) excede a capacidade máxima do turno {$nomeTurno} ({$capacidadeSemanalTurno} aulas semanais: {$aulasPorDiaTurno} aulas/dia × 5 dias). Ajuste as cargas horárias do ciclo ou configure o turno correspondente.";
             }
         } elseif ($totalAulas !== 30) {
+            // Modo legado (turma sem ciclo): exige a grade padrão de 30 aulas semanais
             $erros[] = "A carga horária semanal deve totalizar 30 aulas; a configuração atual totaliza {$totalAulas}.";
         }
 
@@ -290,30 +542,127 @@ class HorarioService
     }
 
     /**
+     * Calcula o número máximo de aulas/períodos diários para alocação da turma,
+     * respeitando a configuração do turno ou a demanda semanal do currículo.
+     *
+     * @param  array<string, array{professor_id: int, aulas_semanais: int, disciplina_id: int}>  $atribuicoes
+     */
+    private function calcularMaxAulasPorDia(Turma $turma, array $atribuicoes): int
+    {
+        $turno = (new Turno)->resolveRouteBinding($turma->turno);
+
+        $totalAulas = array_sum(array_column($atribuicoes, 'aulas_semanais'));
+        $aulasPorDiaMinimas = (int) ceil($totalAulas / 5);
+
+        $aulasPorDiaTurno = 0;
+        if ($turno) {
+            $gradeTurno = $turno->obterGradeHorarios();
+            $aulasNoTurno = count(array_filter($gradeTurno, fn ($i) => empty($i['is_intervalo'])));
+            $aulasPorDiaTurno = $aulasNoTurno > 0 ? $aulasNoTurno : (int) $turno->quantidade_aulas;
+        }
+
+        if ($aulasPorDiaTurno > 0) {
+            return max($aulasPorDiaTurno, $aulasPorDiaMinimas);
+        }
+
+        return max(6, $aulasPorDiaMinimas);
+    }
+
+    /**
+     * Mapeia os horários de início e término de cada aula de um turno.
+     *
+     * @param  Collection<string, Turno>  $turnosCache
+     * @return array<int, array{inicio: string, fim: string}>
+     */
+    private function mapearHorariosTurno(?string $turnoNome, Collection $turnosCache): array
+    {
+        if (! $turnoNome) {
+            return [];
+        }
+
+        $turno = $turnosCache->get(strtolower($turnoNome));
+        if (! $turno) {
+            return [];
+        }
+
+        $grade = $turno->obterGradeHorarios();
+        $mapa = [];
+        foreach ($grade as $item) {
+            if (! empty($item['is_intervalo'])) {
+                continue;
+            }
+            $periodo = (int) ($item['periodo'] ?? $item['aula_numero'] ?? 0);
+            if ($periodo > 0 && ! empty($item['hora_inicio']) && ! empty($item['hora_fim'])) {
+                $mapa[$periodo] = [
+                    'inicio' => $item['hora_inicio'],
+                    'fim' => $item['hora_fim'],
+                ];
+            }
+        }
+
+        return $mapa;
+    }
+
+    /**
+     * Verifica se duas faixas horárias se sobrepõem cronologicamente no mesmo dia.
+     *
+     * @param  array{inicio: string, fim: string}  $faixa1
+     * @param  array{inicio: string, fim: string}  $faixa2
+     */
+    private function horariosColidem(array $faixa1, array $faixa2): bool
+    {
+        return max($faixa1['inicio'], $faixa2['inicio']) < min($faixa1['fim'], $faixa2['fim']);
+    }
+
+    /**
+     * Identifica as ocupações e cargas diárias de professores já alocados em outras turmas.
+     * Leva em consideração os horários operacionais reais de cada turno para evitar falsos choques.
+     *
+     * @param  int|array<int>  $turmasExcluidas
      * @return array{
      *     ocupacoes: array<int, array<int, array<int, bool>>>,
      *     cargas_diarias: array<int, array<int, int>>
      * }
      */
-    private function usoDeOutrasTurmas(int $anoLetivo, int $turmaId): array
+    private function usoDeOutrasTurmas(int $anoLetivo, int|array $turmasExcluidas, ?Turma $turmaAlvo = null): array
     {
+        $idsExcluir = is_array($turmasExcluidas) ? $turmasExcluidas : [$turmasExcluidas];
+
         $ocupacoes = [];
         $cargasDiarias = [];
         $horarios = Horario::query()
             ->where('ano_letivo', $anoLetivo)
-            ->where('turma_id', '!=', $turmaId)
+            ->whereNotIn('turma_id', $idsExcluir)
             ->where('status', 'concluido')
-            ->with('aulas')
+            ->with(['aulas', 'turma'])
             ->lockForUpdate()
             ->get();
 
+        $turnosCache = Turno::all()->keyBy(fn ($t) => strtolower($t->id));
+        $horariosAlvo = $turmaAlvo ? $this->mapearHorariosTurno($turmaAlvo->turno, $turnosCache) : [];
+
         foreach ($horarios as $horario) {
+            $turnoOrigem = $horario->turma?->turno;
+            $horariosOrigem = $this->mapearHorariosTurno($turnoOrigem, $turnosCache);
+
             foreach ($horario->aulas as $aula) {
                 $professorId = (int) $aula->professor_id;
                 $dia = (int) $aula->dia_semana;
-                $periodo = (int) $aula->aula_numero;
-                $ocupacoes[$professorId][$dia][$periodo] = true;
+                $periodoOrigem = (int) $aula->aula_numero;
                 $cargasDiarias[$professorId][$dia] = ($cargasDiarias[$professorId][$dia] ?? 0) + 1;
+
+                // Se temos informações de horários reais para ambas as turmas, compara faixas de tempo
+                if (! empty($horariosAlvo) && isset($horariosOrigem[$periodoOrigem])) {
+                    $faixaOrigem = $horariosOrigem[$periodoOrigem];
+                    foreach ($horariosAlvo as $periodoAlvo => $faixaAlvo) {
+                        if ($this->horariosColidem($faixaAlvo, $faixaOrigem)) {
+                            $ocupacoes[$professorId][$dia][$periodoAlvo] = true;
+                        }
+                    }
+                } else {
+                    // Fallback para quando uma ou ambas as turmas não possuem turno configurado
+                    $ocupacoes[$professorId][$dia][$periodoOrigem] = true;
+                }
             }
         }
 
@@ -328,7 +677,7 @@ class HorarioService
      * @param  array<int, array<int, int>>  $cargasDiarias
      * @return array<int, array{dia_semana: int, aula_numero: int, disciplina_id: int, professor_id: int}>|null
      */
-    private function buscarGrade(array $atribuicoes, array $ocupacoes, array $cargasDiarias): ?array
+    private function buscarGrade(array $atribuicoes, array $ocupacoes, array $cargasDiarias, int $maxAulasPorDia = 6): ?array
     {
         $restantes = [];
         $porDisciplina = [];
@@ -347,19 +696,19 @@ class HorarioService
 
         foreach ($aulasPorProfessor as $professorId => $aulas) {
             $aulasExistentes = array_sum($cargasDiarias[$professorId] ?? []);
-            if ($aulasExistentes + $aulas > 25) {
+            if ($aulasExistentes + $aulas > 40) {
                 return null;
             }
         }
 
         $posicoes = [];
         for ($dia = 1; $dia <= 5; $dia++) {
-            for ($periodo = 1; $periodo <= 6; $periodo++) {
+            for ($periodo = 1; $periodo <= $maxAulasPorDia; $periodo++) {
                 $professoresDisponiveis = [];
                 foreach ($porDisciplina as $atribuicao) {
                     $professorId = $atribuicao['professor_id'];
                     if (! ($ocupacoes[$professorId][$dia][$periodo] ?? false)
-                        && ($cargasDiarias[$professorId][$dia] ?? 0) < 5) {
+                        && ($cargasDiarias[$professorId][$dia] ?? 0) < 6) {
                         $professoresDisponiveis[$professorId] = true;
                     }
                 }
@@ -450,7 +799,23 @@ class HorarioService
             ];
         }
 
+        $vagasSobrando = (count($posicoes) - $indice) - array_sum($restantes);
+
         if ($opcoes === []) {
+            // Se nenhuma disciplina pode entrar neste período, mas ainda há posições sobressalentes,
+            // deixa este período vago e continua a busca nas próximas posições
+            if ($vagasSobrando > 0) {
+                return $this->buscarPosicoes(
+                    $posicoes,
+                    $indice + 1,
+                    $restantes,
+                    $porDisciplina,
+                    $grade,
+                    $ocupacoes,
+                    $cargasDiarias
+                );
+            }
+
             return null;
         }
 
@@ -481,6 +846,22 @@ class HorarioService
             }
         }
 
+        // Se nenhuma das opções de preenchimento produziu solução viável, tenta manter esta posição vaga caso haja vagas sobressalentes
+        if ($vagasSobrando > 0) {
+            $resultadoVago = $this->buscarPosicoes(
+                $posicoes,
+                $indice + 1,
+                $restantes,
+                $porDisciplina,
+                $grade,
+                $ocupacoes,
+                $cargasDiarias
+            );
+            if ($resultadoVago !== null) {
+                return $resultadoVago;
+            }
+        }
+
         return null;
     }
 
@@ -490,7 +871,7 @@ class HorarioService
     private function criaTresAulasSeguidas(array $grade, int $dia, int $periodo, int $professorId): bool
     {
         $inicio = max(1, $periodo - 2);
-        $fim = min(4, $periodo);
+        $fim = $periodo;
 
         for ($primeiro = $inicio; $primeiro <= $fim; $primeiro++) {
             $quantidade = 0;
@@ -557,7 +938,9 @@ class HorarioService
         }
 
         for ($dia = 1; $dia <= 5; $dia++) {
-            for ($periodo = 1; $periodo <= 4; $periodo++) {
+            $periodosDoDia = array_keys($professoresPorTurmaEDia[$dia] ?? []);
+            $maxPeriodoDia = ! empty($periodosDoDia) ? max($periodosDoDia) : 6;
+            for ($periodo = 1; $periodo <= $maxPeriodoDia - 2; $periodo++) {
                 $professorId = $professoresPorTurmaEDia[$dia][$periodo] ?? null;
                 if ($professorId !== null
                     && $professorId === ($professoresPorTurmaEDia[$dia][$periodo + 1] ?? null)

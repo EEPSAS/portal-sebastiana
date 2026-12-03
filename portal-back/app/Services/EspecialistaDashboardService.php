@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
+use App\Data\Academico\Csv\RegistroNotaCsvData;
 use App\Enums\UserRole;
-use App\Models\Ciclo;
 use App\Models\Disciplina;
 use App\Models\Frequencia;
 use App\Models\Matricula;
@@ -13,11 +13,15 @@ use App\Models\PeriodoLetivo;
 use App\Models\Turma;
 use App\Models\TurmaDisciplina;
 use App\Models\User;
+use App\Notifications\NotificacaoPortal;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Service responsável por processar inteligência acadêmica e dados analíticos
@@ -30,14 +34,18 @@ class EspecialistaDashboardService
     /**
      * Processa uma planilha consolidada do diário escolar (formato padrão EEPSAS / DED MG),
      * detectando automaticamente metadados, cabeçalhos de disciplinas (inclusive em múltiplas linhas),
-     * colunas de notas/faltas, e sincronizando no banco de dados.
+     * colunas de notas/faltas, e sincronizando exclusivamente notas e frequências no banco de dados.
+     *
+     * Regra de Isolamento Curricular: nunca cria disciplinas nem altera vínculos entre
+     * Ciclos, Disciplinas, Professores, Turmas e Alunos.
      *
      * @param  Turma  $turma  Turma que receberá os lançamentos acadêmicos
      * @param  UploadedFile|string  $arquivo  Arquivo enviado via upload ou caminho em disco
      * @param  string|null  $periodoLetivo  Período dos lançamentos (ex: '1º Trimestre' ou '1º Bimestre')
      * @param  string|null  $dataAula  Data de referência para as faltas (formato Y-m-d)
-     * @param  array  $mapeamentosManuais  Mapeamento de homônimos confirmados pelo Especialista [nome_csv => id_usuario|'novo']
+     * @param  array  $mapeamentosManuais  Mapeamento de homônimos confirmados pelo Especialista [nome_csv => id_usuario|'ignorar']
      * @param  string|null  $decisaoDivergencias  Decisão do usuário para notas divergentes ('atualizar' ou 'manter')
+     * @param  array  $mapeamentosDisciplinas  Correlação manual de colunas com disciplinas já vinculadas à turma
      * @return array Resumo com quantidade de registros processados e alertas
      */
     public function processarPlanilhaConsolidada(
@@ -47,9 +55,17 @@ class EspecialistaDashboardService
         ?string $dataAula = null,
         array $mapeamentosManuais = [],
         ?string $decisaoDivergencias = null,
-        array $mapeamentosDisciplinas = [],
-        bool $exigirConciliacaoDisciplinas = false
+        array $mapeamentosDisciplinas = []
     ): array {
+        // Carrega estritamente as disciplinas já vinculadas à turma pelo usuário (garante isolamento entre Ciclos)
+        $disciplinasDaTurma = $turma->disciplinas()->with('ciclos')->orderBy('nome')->get();
+
+        if ($disciplinasDaTurma->isEmpty()) {
+            throw ValidationException::withMessages([
+                'arquivo' => 'Esta turma ainda não possui disciplinas vinculadas. Vincule o Ciclo Escolar ou as Disciplinas à turma antes de importar notas e faltas.',
+            ]);
+        }
+
         // Lê o conteúdo bruto do arquivo
         $conteudo = $arquivo instanceof UploadedFile
             ? file_get_contents($arquivo->getRealPath())
@@ -92,22 +108,20 @@ class EspecialistaDashboardService
 
         $data = $dataAula ?: ($dataExtracaoDetectada ?: $dataPadraoPeriodo);
 
-        // Extrai os dados estruturados de notas e faltas por aluno com suporte a múltiplos períodos, desambiguação e conciliação de disciplinas
+        // Extrai os dados estruturados de notas e faltas conferindo colunas apenas contra as disciplinas da turma
         $dadosExtraidos = $this->extrairNotasEFaltasPorAluno(
             $linhas,
             $turma,
             $mapeamentosManuais,
             $periodo,
             $mapeamentosDisciplinas,
-            $exigirConciliacaoDisciplinas
+            $disciplinasDaTurma
         );
 
-        // Diretriz 3.4d: Se houver disciplinas no CSV que não puderam ser conciliadas automaticamente,
-        // interrompe a gravação e solicita ao Especialista que faça a correlação manual ou aprove a criação.
+        // Se houver colunas de disciplinas no CSV sem correspondência exata na grade da turma,
+        // interrompe a gravação para que o Especialista correlacione a uma disciplina da turma ou ignore a coluna.
         if (! empty($dadosExtraidos['disciplinas_pendentes'])) {
-            $catalogoExistente = Disciplina::with('ciclos')
-                ->orderBy('nome')
-                ->get()
+            $catalogoDaTurma = $disciplinasDaTurma
                 ->map(fn (Disciplina $d) => [
                     'id_disciplina' => $d->id_disciplina,
                     'nome' => $d->nome,
@@ -119,10 +133,9 @@ class EspecialistaDashboardService
             return [
                 'status' => 'pendente_confirmacao',
                 'tipo_pendencia' => 'conciliacao_disciplinas',
-                'message' => 'Identificamos disciplinas na planilha que precisam ser conciliadas com o catálogo escolar ou criadas no Ciclo da turma.',
+                'message' => 'Identificamos colunas de disciplinas na planilha que não correspondem exatamente à grade desta turma. Correlacione-as a uma disciplina já vinculada à turma ou ignore a coluna.',
                 'disciplinas_pendentes' => array_values($dadosExtraidos['disciplinas_pendentes']),
-                'catalogo_disciplinas' => $catalogoExistente,
-                'catalogo_ciclos' => Ciclo::orderBy('nome')->get(['id_ciclo', 'nome', 'descricao'])->values()->all(),
+                'catalogo_disciplinas' => $catalogoDaTurma,
                 'ambiguidades' => [],
                 'divergencias' => [],
                 'linhas_lidas' => count($linhas),
@@ -154,15 +167,15 @@ class EspecialistaDashboardService
             ];
         }
 
-        // Detecta possíveis divergências entre notas já cadastradas e novas notas do arquivo
-        $divergencias = $this->detectarDivergenciasNotas($turma, $dadosExtraidos['alunos_dados']);
+        // Detecta possíveis divergências entre notas e faltas já cadastradas e os novos valores do arquivo
+        $divergencias = $this->detectarDivergenciasNotas($turma, $dadosExtraidos['alunos_dados'], $data);
 
         // Caso haja divergências e o Especialista ainda não tenha tomado a decisão ('atualizar' ou 'manter'):
         if (! empty($divergencias) && empty($decisaoDivergencias)) {
             return [
                 'status' => 'pendente_confirmacao',
                 'tipo_pendencia' => 'divergencias_notas',
-                'message' => 'Identificamos divergências entre as notas do arquivo e as notas já cadastradas para períodos anteriores. Por favor, confirme se deseja atualizar ou manter as notas anteriores.',
+                'message' => 'Identificamos divergências entre os lançamentos (notas e/ou faltas) do arquivo e o histórico já cadastrado para períodos anteriores. Por favor, confirme se deseja atualizar ou manter os registros anteriores.',
                 'ambiguidades' => [],
                 'divergencias' => $divergencias,
                 'linhas_lidas' => count($linhas),
@@ -187,14 +200,16 @@ class EspecialistaDashboardService
 
         $totalIgnorados = count($dadosExtraidos['alunos_ignorados'] ?? []);
         $totalIdentificados = count($dadosExtraidos['alunos_dados']);
+        $qtdNotasSinc = $resultadoSincronizacao['notas_sincronizadas'];
+        $qtdFreqsSinc = $resultadoSincronizacao['frequencias_sincronizadas'];
 
-        // Mensagem didática informando o sucesso da importação e o tratamento aplicado
+        // Mensagem didática informando o sucesso da importação de notas e faltas e o tratamento aplicado
         $mensagemSucesso = match ($decisaoDivergencias) {
-            'atualizar' => "Relatório processado: {$totalIdentificados} aluno(s) sincronizado(s). As notas divergentes de períodos anteriores foram atualizadas com sucesso.",
-            'manter' => "Relatório processado: {$totalIdentificados} aluno(s) sincronizado(s). As notas anteriores foram mantidas e apenas os novos períodos foram importados.",
+            'atualizar' => "Relatório processado: {$totalIdentificados} aluno(s), {$qtdNotasSinc} nota(s) e {$qtdFreqsSinc} registro(s) de frequência sincronizados. Os lançamentos divergentes de períodos anteriores foram atualizados com sucesso.",
+            'manter' => "Relatório processado: {$totalIdentificados} aluno(s), {$qtdNotasSinc} nota(s) e {$qtdFreqsSinc} registro(s) de frequência sincronizados. Os registros anteriores divergentes foram mantidos e apenas os novos períodos foram importados.",
             default => $totalIgnorados > 0
-                ? "Relatório processado: {$totalIdentificados} aluno(s) sincronizado(s). {$totalIgnorados} aluno(s) ignorado(s) por falta de cadastro institucional (@aluno.mg.gov.br) ou matrícula ativa."
-                : 'Relatório da turma importado e sincronizado com sucesso.',
+                ? "Relatório processado: {$totalIdentificados} aluno(s), {$qtdNotasSinc} nota(s) e {$qtdFreqsSinc} registro(s) de frequência sincronizados. {$totalIgnorados} aluno(s) ignorado(s) por falta de cadastro institucional (@aluno.mg.gov.br) ou matrícula ativa."
+                : "Relatório da turma importado com sucesso ({$qtdNotasSinc} nota(s) e {$qtdFreqsSinc} registro(s) de frequência sincronizados).",
         };
 
         return [
@@ -315,33 +330,53 @@ class EspecialistaDashboardService
 
     /**
      * Normaliza a identificação do período letivo a partir do cabeçalho ou sub-cabeçalho da planilha.
-     * Suporta trimestres (1º, 2º, 3º), bimestres (1º a 4º) e avaliações de recuperação (EIR).
+     * Suporta trimestres (1º, 2º, 3º com variações 1°, 1o, 1. e abreviações TRI/TRIM),
+     * bimestres (1º a 4º) e avaliações de recuperação (EIR).
      */
     public function normalizarPeriodoLetivo(string $texto, ?string $periodoFallback = null): ?string
     {
         $t = Str::upper(trim($texto));
+        $ascii = Str::ascii($t);
 
-        if (str_contains($t, '1º TRIM') || str_contains($t, '1 TRIM') || str_contains($t, '1ºTRIM')) {
+        // Trimestres (suporta '1º TRI', '1° TRIM', '1o TRIMESTRE', 'FALTAS 1º TRI', etc.)
+        if (preg_match('/1\s*([º°oª\.]|\b)\s*(tri|trimestre)/iu', $texto)
+            || preg_match('/1\s*([º°oª\.]|\b)\s*(tri|trimestre)/iu', $ascii)
+            || str_contains($t, '1º TRIM') || str_contains($t, '1 TRIM') || str_contains($t, '1ºTRIM')) {
             return '1º Trimestre';
         }
-        if (str_contains($t, '2º TRIM') || str_contains($t, '2 TRIM') || str_contains($t, '2ºTRIM')) {
+        if (preg_match('/2\s*([º°oª\.]|\b)\s*(tri|trimestre)/iu', $texto)
+            || preg_match('/2\s*([º°oª\.]|\b)\s*(tri|trimestre)/iu', $ascii)
+            || str_contains($t, '2º TRIM') || str_contains($t, '2 TRIM') || str_contains($t, '2ºTRIM')) {
             return '2º Trimestre';
         }
-        if (str_contains($t, '3º TRIM') || str_contains($t, '3 TRIM') || str_contains($t, '3ºTRIM')) {
+        if (preg_match('/3\s*([º°oª\.]|\b)\s*(tri|trimestre)/iu', $texto)
+            || preg_match('/3\s*([º°oª\.]|\b)\s*(tri|trimestre)/iu', $ascii)
+            || str_contains($t, '3º TRIM') || str_contains($t, '3 TRIM') || str_contains($t, '3ºTRIM')) {
             return '3º Trimestre';
         }
-        if (str_contains($t, '1º BIM') || str_contains($t, '1 BIM') || str_contains($t, '1ºBIM')) {
+
+        // Bimestres (suporta '1º BIM', '1° BIMESTRE', etc.)
+        if (preg_match('/1\s*([º°oª\.]|\b)\s*(bim|bimestre)/iu', $texto)
+            || preg_match('/1\s*([º°oª\.]|\b)\s*(bim|bimestre)/iu', $ascii)
+            || str_contains($t, '1º BIM') || str_contains($t, '1 BIM') || str_contains($t, '1ºBIM')) {
             return '1º Bimestre';
         }
-        if (str_contains($t, '2º BIM') || str_contains($t, '2 BIM') || str_contains($t, '2ºBIM')) {
+        if (preg_match('/2\s*([º°oª\.]|\b)\s*(bim|bimestre)/iu', $texto)
+            || preg_match('/2\s*([º°oª\.]|\b)\s*(bim|bimestre)/iu', $ascii)
+            || str_contains($t, '2º BIM') || str_contains($t, '2 BIM') || str_contains($t, '2ºBIM')) {
             return '2º Bimestre';
         }
-        if (str_contains($t, '3º BIM') || str_contains($t, '3 BIM') || str_contains($t, '3ºBIM')) {
+        if (preg_match('/3\s*([º°oª\.]|\b)\s*(bim|bimestre)/iu', $texto)
+            || preg_match('/3\s*([º°oª\.]|\b)\s*(bim|bimestre)/iu', $ascii)
+            || str_contains($t, '3º BIM') || str_contains($t, '3 BIM') || str_contains($t, '3ºBIM')) {
             return '3º Bimestre';
         }
-        if (str_contains($t, '4º BIM') || str_contains($t, '4 BIM') || str_contains($t, '4ºBIM')) {
+        if (preg_match('/4\s*([º°oª\.]|\b)\s*(bim|bimestre)/iu', $texto)
+            || preg_match('/4\s*([º°oª\.]|\b)\s*(bim|bimestre)/iu', $ascii)
+            || str_contains($t, '4º BIM') || str_contains($t, '4 BIM') || str_contains($t, '4ºBIM')) {
             return '4º Bimestre';
         }
+
         if ($t === 'EIR' || str_contains($t, 'RECUPERA')) {
             return 'Recuperação (EIR)';
         }
@@ -381,14 +416,180 @@ class EspecialistaDashboardService
     }
 
     /**
+     * Retorna o valor máximo oficial baseado nas divisões do Período Letivo da Turma ou na escala padrão.
+     */
+    public function obterValorMaximoPeriodoComTurma(Turma $turma, ?string $periodo): float
+    {
+        if ($turma->periodoLetivo) {
+            $divisao = $turma->periodoLetivo->divisoes()
+                ->where('nome', $periodo)
+                ->first();
+            if ($divisao && (float) $divisao->pontos > 0) {
+                return (float) $divisao->pontos;
+            }
+        }
+
+        return $this->obterValorMaximoPeriodo($periodo);
+    }
+
+    /**
+     * Determina a data de referência oficial para a etapa escolar/período.
+     */
+    public function obterDataReferenciaPeriodo(Turma $turma, ?string $periodo, ?string $dataFallback = null): string
+    {
+        $anoAtual = (int) ($turma->ano_letivo ?: date('Y'));
+
+        if ($turma->periodoLetivo) {
+            $divisao = $turma->periodoLetivo->divisoes()
+                ->where('nome', $periodo)
+                ->first();
+            if ($divisao && ! empty($divisao->data_fim)) {
+                return $divisao->data_fim->format('Y-m-d');
+            }
+        }
+
+        if (! $periodo) {
+            return $dataFallback ?: "{$anoAtual}-04-15";
+        }
+
+        $p = Str::lower(Str::ascii($periodo));
+        if (str_contains($p, '1') && str_contains($p, 'tri')) {
+            return "{$anoAtual}-04-15";
+        }
+        if (str_contains($p, '2') && str_contains($p, 'tri')) {
+            return "{$anoAtual}-08-15";
+        }
+        if (str_contains($p, '3') && str_contains($p, 'tri')) {
+            return "{$anoAtual}-11-15";
+        }
+        if (str_contains($p, '1') && str_contains($p, 'bim')) {
+            return "{$anoAtual}-04-15";
+        }
+        if (str_contains($p, '2') && str_contains($p, 'bim')) {
+            return "{$anoAtual}-06-30";
+        }
+        if (str_contains($p, '3') && str_contains($p, 'bim')) {
+            return "{$anoAtual}-09-30";
+        }
+        if (str_contains($p, '4') && str_contains($p, 'bim')) {
+            return "{$anoAtual}-12-15";
+        }
+
+        return $dataFallback ?: "{$anoAtual}-04-15";
+    }
+
+    /**
+     * Calcula a quantidade prevista de aulas de uma disciplina na etapa ou no ano letivo (LDB Art. 24 / 40 semanas).
+     */
+    public function calcularAulasPrevistasDisciplina(
+        Disciplina $disciplina,
+        int $totalDivisoes = 3,
+        bool $consolidadoAnual = false
+    ): int {
+        $cargaAnual = (int) ($disciplina->carga_horaria_anual ?: (($disciplina->aulas_semanais ?: 2) * 40));
+        if ($cargaAnual <= 0) {
+            $cargaAnual = 80;
+        }
+
+        if ($consolidadoAnual) {
+            return max(20, $cargaAnual);
+        }
+
+        $divisoes = max(1, $totalDivisoes);
+
+        return max(15, (int) round($cargaAnual / $divisoes));
+    }
+
+    /**
+     * Verifica se um registro de Frequencia pertence a um período letivo específico (ex: '1º Trimestre').
+     * Prioriza:
+     * 1. Marcador explícito na justificativa do CSV ("... via diário escolar (1º Trimestre)");
+     * 2. Intervalo de datas oficial da divisão cadastrada no Período Letivo da turma;
+     * 3. Fallback pelo mês do calendário escolar (Trimestral ou Bimestral).
+     */
+    public function pertenceAoPeriodoFrequencia(
+        Frequencia $frequencia,
+        string $periodoAlvo,
+        ?PeriodoLetivo $periodoLetivoTurma = null
+    ): bool {
+        $periodoNormAlvo = $this->normalizarPeriodoLetivo($periodoAlvo, trim($periodoAlvo)) ?? trim($periodoAlvo);
+        $chaveAlvo = Str::lower(Str::ascii($periodoNormAlvo));
+
+        // 1. Marcador explícito gravado durante a sincronização consolidada via CSV
+        if (! empty($frequencia->justificativa) && preg_match('/\(([^)]+)\)\s*$/u', $frequencia->justificativa, $matches)) {
+            $periodoTag = $this->normalizarPeriodoLetivo($matches[1], trim($matches[1])) ?? trim($matches[1]);
+
+            return Str::lower(Str::ascii($periodoTag)) === $chaveAlvo;
+        }
+
+        $dataStr = $frequencia->data_aula instanceof \DateTimeInterface
+            ? $frequencia->data_aula->format('Y-m-d')
+            : substr((string) $frequencia->data_aula, 0, 10);
+
+        if ($dataStr === '') {
+            return false;
+        }
+
+        // 2. Intervalo oficial da divisão no Período Letivo da turma
+        if ($periodoLetivoTurma && $periodoLetivoTurma->relationLoaded('divisoes')) {
+            $divisao = $periodoLetivoTurma->divisoes->first(
+                fn ($div) => Str::lower(Str::ascii(trim((string) $div->nome))) === $chaveAlvo
+            );
+            if ($divisao && $divisao->data_inicio && $divisao->data_fim) {
+                $inicio = $divisao->data_inicio instanceof \DateTimeInterface
+                    ? $divisao->data_inicio->format('Y-m-d')
+                    : substr((string) $divisao->data_inicio, 0, 10);
+                $fim = $divisao->data_fim instanceof \DateTimeInterface
+                    ? $divisao->data_fim->format('Y-m-d')
+                    : substr((string) $divisao->data_fim, 0, 10);
+
+                return $dataStr >= $inicio && $dataStr <= $fim;
+            }
+        }
+
+        // 3. Fallback para calendário escolar padrão
+        $mes = (int) substr($dataStr, 5, 2);
+        if (str_contains($chaveAlvo, 'tri') || in_array($chaveAlvo, ['1', '2', '3'], true)) {
+            if (str_contains($chaveAlvo, '1')) {
+                return $mes >= 1 && $mes <= 4;
+            }
+            if (str_contains($chaveAlvo, '2')) {
+                return $mes >= 5 && $mes <= 8;
+            }
+            if (str_contains($chaveAlvo, '3')) {
+                return $mes >= 9 && $mes <= 12;
+            }
+        }
+
+        if (str_contains($chaveAlvo, 'bim')) {
+            if (str_contains($chaveAlvo, '1')) {
+                return $mes >= 1 && $mes <= 3;
+            }
+            if (str_contains($chaveAlvo, '2')) {
+                return $mes >= 4 && $mes <= 6;
+            }
+            if (str_contains($chaveAlvo, '3')) {
+                return $mes >= 7 && $mes <= 9;
+            }
+            if (str_contains($chaveAlvo, '4')) {
+                return $mes >= 10 && $mes <= 12;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Faz a leitura das linhas do diário escolar da EEPSAS, suportando cabeçalhos de disciplinas
      * em múltiplas linhas e sub-cabeçalhos com trimestres alternados (1º, 2º, 3º TRIMESTRE, EIR, FALTAS).
      *
      * @param  array  $linhas  Linhas de texto do CSV
      * @param  Turma  $turma  Turma que está sendo processada
-     * @param  array  $mapeamentosManuais  Mapeamentos de homônimos resolvidos pelo especialista [nome_csv => id_usuario|'novo']
+     * @param  array  $mapeamentosManuais  Mapeamentos de homônimos resolvidos pelo especialista [nome_csv => id_usuario|'ignorar']
      * @param  string|null  $periodoPadrao  Período padrão caso o arquivo não contenha sub-cabeçalhos de trimestres
-     * @return array Dados estruturados contendo 'alunos_dados', 'ambiguidades' e 'alertas'
+     * @param  array  $mapeamentosDisciplinas  Correlação manual de cabeçalhos com disciplinas da turma
+     * @param  Collection<int, Disciplina>|null  $disciplinasDaTurma  Disciplinas previamente vinculadas à turma
+     * @return array Dados estruturados contendo 'alunos_dados', 'ambiguidades', 'disciplinas_pendentes' e 'alertas'
      */
     public function extrairNotasEFaltasPorAluno(
         array $linhas,
@@ -396,13 +597,18 @@ class EspecialistaDashboardService
         array $mapeamentosManuais = [],
         ?string $periodoPadrao = null,
         array $mapeamentosDisciplinas = [],
-        bool $exigirConciliacaoDisciplinas = false
+        ?Collection $disciplinasDaTurma = null
     ): array {
         $alertas = [];
         $alunosDados = [];
         $ambiguidades = [];
         $alunosIgnorados = [];
         $disciplinasPendentes = [];
+        $colunasIgnoradasAvisadas = [];
+
+        // Garante que a conferência utilize estritamente as disciplinas vinculadas à turma alvo
+        $disciplinasVinculadas = $disciplinasDaTurma
+            ?? $turma->disciplinas()->with('ciclos')->orderBy('nome')->get();
 
         // 1. Detectar o delimitador predominante do arquivo (; ou , ou tab)
         $delimitador = ',';
@@ -491,10 +697,8 @@ class EspecialistaDashboardService
             // Formato com sub-cabeçalho oficial DED MG (ex: Linha de Disciplinas e Linha de 1º TRIMESTRE / FALTAS)
             $subCabecalhos = str_getcsv($linhas[$subCabecalhoIdx], $delimitador);
             $disciplinaAtualNome = null;
+            $ultimoPeriodoDetectado = $periodoPadrao ?: '1º Trimestre';
             $maxCols = max(count($cabecalhos), count($subCabecalhos));
-
-            // Carrega disciplinas existentes para busca resiliente insensível a maiúsculas e acentos
-            $todasDisciplinas = Disciplina::all();
 
             for ($c = 0; $c < $maxCols; $c++) {
                 if ($c === $indiceAluno) {
@@ -504,6 +708,8 @@ class EspecialistaDashboardService
                 $nomeNaColuna = trim($cabecalhos[$c] ?? '');
                 if (! empty($nomeNaColuna)) {
                     $disciplinaAtualNome = $nomeNaColuna;
+                    // Ao iniciar nova disciplina, reestabelece o período base
+                    $ultimoPeriodoDetectado = $periodoPadrao ?: '1º Trimestre';
                 }
 
                 if (empty($disciplinaAtualNome)) {
@@ -521,14 +727,15 @@ class EspecialistaDashboardService
 
                 $isFalta = str_contains($subTexto, 'FALTA') || str_contains($subTexto, 'AUSENCIA');
 
-                // Sanitiza e concilia a disciplina do CSV com o catálogo escolar (Item 3.4d)
+                // Sanitiza e confere a disciplina do CSV exclusivamente contra as disciplinas já vinculadas à turma
                 $disciplinaModel = $this->conciliarDisciplinaCsv(
                     $disciplinaAtualNome,
                     $turma,
-                    $todasDisciplinas,
+                    $disciplinasVinculadas,
                     $mapeamentosDisciplinas,
-                    $exigirConciliacaoDisciplinas,
-                    $disciplinasPendentes
+                    $disciplinasPendentes,
+                    $alertas,
+                    $colunasIgnoradasAvisadas
                 );
 
                 if (! $disciplinaModel) {
@@ -537,7 +744,14 @@ class EspecialistaDashboardService
                     continue;
                 }
 
-                $periodoDaColuna = $this->normalizarPeriodoLetivo($subTexto, $periodoPadrao ?: '1º Trimestre');
+                // Detecta dinamicamente a divisão/período (1º Tri, 2º Tri, 3º Tri, Bimestre, EIR)
+                // Se a coluna contiver referência a um período (mesmo sendo falta, ex: 'Faltas 1º Tri'), atualiza
+                $periodoDetectadoNaColuna = $this->normalizarPeriodoLetivo($subTexto);
+                if ($periodoDetectadoNaColuna !== null) {
+                    $ultimoPeriodoDetectado = $periodoDetectadoNaColuna;
+                }
+
+                $periodoDaColuna = $ultimoPeriodoDetectado;
                 $isRecuperacao = $subTexto === 'EIR' || str_contains($subTexto, 'RECUPERA');
 
                 $mapaColunas[$c] = [
@@ -552,8 +766,6 @@ class EspecialistaDashboardService
             $primeiraLinhaAlunosIdx = $subCabecalhoIdx + 1;
         } else {
             // Formato tabular tradicional (uma única linha de cabeçalho)
-            $todasDisciplinas = Disciplina::all();
-
             foreach ($cabecalhos as $colIdx => $nomeColuna) {
                 if ($colIdx === $indiceAluno) {
                     continue;
@@ -575,10 +787,11 @@ class EspecialistaDashboardService
                 $disciplinaModel = $this->conciliarDisciplinaCsv(
                     $nomeLimpoDisciplina ?: $nomeColuna,
                     $turma,
-                    $todasDisciplinas,
+                    $disciplinasVinculadas,
                     $mapeamentosDisciplinas,
-                    $exigirConciliacaoDisciplinas,
-                    $disciplinasPendentes
+                    $disciplinasPendentes,
+                    $alertas,
+                    $colunasIgnoradasAvisadas
                 );
 
                 if ($disciplinaModel) {
@@ -592,10 +805,43 @@ class EspecialistaDashboardService
                         'periodo_letivo' => $periodoDaColuna,
                         'tipo_avaliacao' => $isRecuperacao ? 'Recuperação (EIR)' : 'Diário Consolidado',
                     ];
+                } else {
+                    $mapaColunas[$colIdx] = ['tipo' => 'ignorar'];
                 }
             }
 
             $primeiraLinhaAlunosIdx = $linhaCabecalhoIdx + 1;
+        }
+
+        // Identifica se uma disciplina possui apenas uma coluna de faltas consolidada para múltiplos períodos de notas
+        $faltasPorDisciplina = [];
+        $notasPorDisciplina = [];
+        foreach ($mapaColunas as $colIdx => $colInfo) {
+            if (($colInfo['tipo'] ?? '') === 'ignorar' || empty($colInfo['disciplina_id'])) {
+                continue;
+            }
+            if ($colInfo['tipo'] === 'falta') {
+                $faltasPorDisciplina[$colInfo['disciplina_id']][] = $colIdx;
+            } elseif ($colInfo['tipo'] === 'nota') {
+                $notasPorDisciplina[$colInfo['disciplina_id']][] = $colInfo['periodo_letivo'];
+            }
+        }
+
+        foreach ($faltasPorDisciplina as $discId => $colIndices) {
+            $periodosNotas = array_values(array_unique($notasPorDisciplina[$discId] ?? []));
+            // Se há exatamente 1 coluna de faltas para esta matéria e ela possui notas em 2 ou mais períodos
+            if (count($colIndices) === 1 && count($periodosNotas) > 1) {
+                $colIdxFalta = $colIndices[0];
+                $textoCol = $subCabecalhoIdx !== null
+                    ? trim($subCabecalhos[$colIdxFalta] ?? '')
+                    : trim($cabecalhos[$colIdxFalta] ?? '');
+
+                // Se o texto da coluna não especifica um período individual (ex: 'FALTAS 1º TRI')
+                if ($this->normalizarPeriodoLetivo($textoCol) === null) {
+                    $mapaColunas[$colIdxFalta]['tipo'] = 'falta_acumulada';
+                    $mapaColunas[$colIdxFalta]['periodos_disciplina'] = $periodosNotas;
+                }
+            }
         }
 
         // 4. Percorrer as linhas com os dados dos alunos
@@ -612,13 +858,13 @@ class EspecialistaDashboardService
                 continue;
             }
 
-            // Localiza ou cadastra o aluno dinamicamente através da heurística inteligente
+            // Localiza o aluno previamente cadastrado através da desambiguação manual ou heurística resiliente
             $alunoEncontrado = null;
 
             // 1. Caso o Especialista já tenha resolvido a ambiguidade manualmente pelo modal
             if (isset($mapeamentosManuais[$identificadorAluno])) {
                 $opcaoEscolhida = $mapeamentosManuais[$identificadorAluno];
-                if ($opcaoEscolhida !== 'novo' && $opcaoEscolhida !== 'criar_novo' && $opcaoEscolhida !== 'ignorar' && $opcaoEscolhida !== 'nenhum') {
+                if ($opcaoEscolhida !== 'ignorar' && $opcaoEscolhida !== 'nenhum') {
                     $alunoEncontrado = User::find((int) $opcaoEscolhida);
                 }
             } else {
@@ -698,21 +944,106 @@ class EspecialistaDashboardService
                     continue;
                 }
 
-                $valorNumerico = (float) str_replace(',', '.', $valorBruto);
+                $valorNormalizado = str_replace(',', '.', $valorBruto);
+                $nomeDiscColuna = (string) ($infoColuna['nome_disciplina'] ?? 'Disciplina');
+                $periodoColuna = (string) ($infoColuna['periodo_letivo'] ?? ($periodoPadrao ?: '1º Trimestre'));
 
-                if ($infoColuna['tipo'] === 'nota') {
-                    $notasDoAluno[] = [
-                        'disciplina_id' => $infoColuna['disciplina_id'],
-                        'nome_disciplina' => $infoColuna['nome_disciplina'] ?? '',
-                        'periodo_letivo' => $infoColuna['periodo_letivo'] ?? ($periodoPadrao ?: '1º Trimestre'),
-                        'tipo_avaliacao' => $infoColuna['tipo_avaliacao'] ?? 'Diário Consolidado',
-                        'valor_nota' => $valorNumerico,
-                    ];
-                } else {
-                    $faltasDoAluno[] = [
-                        'disciplina_id' => $infoColuna['disciplina_id'],
-                        'quantidade_faltas' => (int) $valorNumerico,
-                    ];
+                if (! is_numeric($valorNormalizado)) {
+                    $alertas[] = "Lançamento ignorado para '{$alunoEncontrado->name}' em '{$nomeDiscColuna}' ({$periodoColuna}): valor '{$valorBruto}' não é numérico.";
+
+                    continue;
+                }
+
+                $valorNumerico = (float) $valorNormalizado;
+
+                try {
+                    if ($infoColuna['tipo'] === 'nota') {
+                        // Revalida o lançamento de nota via Spatie Data (0 a 100 pontos)
+                        $registro = RegistroNotaCsvData::validateAndCreate([
+                            'usuario_id' => $alunoEncontrado->id,
+                            'nome_aluno' => $alunoEncontrado->name,
+                            'disciplina_id' => (int) $infoColuna['disciplina_id'],
+                            'nome_disciplina' => $nomeDiscColuna,
+                            'periodo_letivo' => $periodoColuna,
+                            'tipo_registro' => 'nota',
+                            'tipo_avaliacao' => (string) ($infoColuna['tipo_avaliacao'] ?? 'Diário Consolidado'),
+                            'valor_nota' => $valorNumerico,
+                            'quantidade_faltas' => null,
+                        ]);
+
+                        $notasDoAluno[] = [
+                            'disciplina_id' => $registro->disciplina_id,
+                            'nome_disciplina' => $registro->nome_disciplina,
+                            'periodo_letivo' => $registro->periodo_letivo,
+                            'tipo_avaliacao' => $registro->tipo_avaliacao ?? 'Diário Consolidado',
+                            'valor_nota' => (float) $registro->valor_nota,
+                        ];
+                    } elseif ($infoColuna['tipo'] === 'falta_acumulada') {
+                        // Revalida o lançamento de faltas acumuladas via Spatie Data (inteiro >= 0)
+                        if (floor($valorNumerico) !== $valorNumerico) {
+                            $alertas[] = "Lançamento de faltas ignorado para '{$alunoEncontrado->name}' em '{$nomeDiscColuna}' ({$periodoColuna}): valor '{$valorBruto}' deve ser inteiro.";
+
+                            continue;
+                        }
+
+                        $qtdTotalFaltas = (int) $valorNumerico;
+                        $periodosDisciplina = $infoColuna['periodos_disciplina'] ?? [$periodoColuna];
+                        $totalPeriodos = count($periodosDisciplina);
+                        $baseFaltas = intdiv($qtdTotalFaltas, $totalPeriodos);
+                        $restoFaltas = $qtdTotalFaltas % $totalPeriodos;
+
+                        foreach ($periodosDisciplina as $pIdx => $periodoItem) {
+                            // Distribui o resto das faltas nas etapas mais recentes
+                            $qtdPeriodo = $baseFaltas + ($pIdx >= ($totalPeriodos - $restoFaltas) ? 1 : 0);
+
+                            $registro = RegistroNotaCsvData::validateAndCreate([
+                                'usuario_id' => $alunoEncontrado->id,
+                                'nome_aluno' => $alunoEncontrado->name,
+                                'disciplina_id' => (int) $infoColuna['disciplina_id'],
+                                'nome_disciplina' => $nomeDiscColuna,
+                                'periodo_letivo' => $periodoItem,
+                                'tipo_registro' => 'falta',
+                                'tipo_avaliacao' => null,
+                                'valor_nota' => null,
+                                'quantidade_faltas' => $qtdPeriodo,
+                            ]);
+
+                            $faltasDoAluno[] = [
+                                'disciplina_id' => $registro->disciplina_id,
+                                'nome_disciplina' => $registro->nome_disciplina,
+                                'quantidade_faltas' => (int) $registro->quantidade_faltas,
+                                'periodo_letivo' => $registro->periodo_letivo,
+                            ];
+                        }
+                    } else {
+                        // Revalida o lançamento de faltas via Spatie Data (inteiro >= 0)
+                        if (floor($valorNumerico) !== $valorNumerico) {
+                            $alertas[] = "Lançamento de faltas ignorado para '{$alunoEncontrado->name}' em '{$nomeDiscColuna}' ({$periodoColuna}): valor '{$valorBruto}' deve ser inteiro.";
+
+                            continue;
+                        }
+
+                        $registro = RegistroNotaCsvData::validateAndCreate([
+                            'usuario_id' => $alunoEncontrado->id,
+                            'nome_aluno' => $alunoEncontrado->name,
+                            'disciplina_id' => (int) $infoColuna['disciplina_id'],
+                            'nome_disciplina' => $nomeDiscColuna,
+                            'periodo_letivo' => $periodoColuna,
+                            'tipo_registro' => 'falta',
+                            'tipo_avaliacao' => null,
+                            'valor_nota' => null,
+                            'quantidade_faltas' => (int) $valorNumerico,
+                        ]);
+
+                        $faltasDoAluno[] = [
+                            'disciplina_id' => $registro->disciplina_id,
+                            'nome_disciplina' => $registro->nome_disciplina,
+                            'quantidade_faltas' => (int) $registro->quantidade_faltas,
+                            'periodo_letivo' => $registro->periodo_letivo,
+                        ];
+                    }
+                } catch (ValidationException) {
+                    $alertas[] = "Lançamento ignorado para '{$alunoEncontrado->name}' em '{$nomeDiscColuna}' ({$periodoColuna}): valor '{$valorBruto}' fora dos limites permitidos.";
                 }
             }
 
@@ -734,16 +1065,24 @@ class EspecialistaDashboardService
     }
 
     /**
-     * Sanitiza o cabeçalho de disciplina do CSV e realiza a conciliação automática ou manual
-     * com o módulo de Disciplinas e Ciclos Escolares (Item 3.4d).
+     * Sanitiza o cabeçalho de disciplina do CSV e confere estritamente contra as disciplinas
+     * já vinculadas à própria turma, sem criar disciplinas nem modificar vínculos de Ciclos,
+     * Professores ou Turmas.
+     *
+     * @param  Collection<int, Disciplina>  $disciplinasDaTurma
+     * @param  array<string, mixed>  $mapeamentosDisciplinas
+     * @param  array<string, array<string, mixed>>  $disciplinasPendentes
+     * @param  array<int, string>  $alertas
+     * @param  array<string, bool>  $colunasIgnoradasAvisadas
      */
     private function conciliarDisciplinaCsv(
         string $nomeBrutoCsv,
         Turma $turma,
-        Collection $todasDisciplinas,
+        Collection $disciplinasDaTurma,
         array $mapeamentosDisciplinas,
-        bool $exigirConciliacaoDisciplinas,
-        array &$disciplinasPendentes
+        array &$disciplinasPendentes,
+        array &$alertas,
+        array &$colunasIgnoradasAvisadas
     ): ?Disciplina {
         // Sanitiza espaços múltiplos e caracteres de controle
         $nomeSanitizado = trim((string) preg_replace('/\s+/', ' ', $nomeBrutoCsv));
@@ -754,146 +1093,116 @@ class EspecialistaDashboardService
         $normCsv = Str::lower(Str::ascii($nomeSanitizado));
         $decisaoManual = $mapeamentosDisciplinas[$nomeBrutoCsv] ?? $mapeamentosDisciplinas[$nomeSanitizado] ?? null;
 
-        $disciplinaEscolhida = null;
-
         // 1. Verifica se o Especialista já informou a decisão manual no modal de conciliação
         if ($decisaoManual !== null) {
-            $acao = is_array($decisaoManual) ? ($decisaoManual['acao'] ?? '') : (string) $decisaoManual;
+            $acao = is_array($decisaoManual) ? (string) ($decisaoManual['acao'] ?? '') : (string) $decisaoManual;
 
             if ($acao === 'ignorar') {
+                // Emite um único aviso informativo por coluna descartada no resumo da importação
+                if (! isset($colunasIgnoradasAvisadas[$nomeSanitizado])) {
+                    $colunasIgnoradasAvisadas[$nomeSanitizado] = true;
+                    $alertas[] = "Coluna '{$nomeSanitizado}' ignorada conforme seleção na conciliação.";
+                }
+
                 return null;
             }
 
-            if ($acao === 'criar_nova' || $acao === 'nova') {
-                $aulasSemanais = is_array($decisaoManual) && ! empty($decisaoManual['aulas_semanais'])
-                    ? max(1, (int) $decisaoManual['aulas_semanais'])
-                    : 2;
-                $nomeParaCriar = is_array($decisaoManual) && ! empty($decisaoManual['nome'])
-                    ? trim((string) $decisaoManual['nome'])
-                    : (is_array($decisaoManual) && ! empty($decisaoManual['nome_nova'])
-                        ? trim((string) $decisaoManual['nome_nova'])
-                        : $nomeSanitizado);
-
-                $disciplinaEscolhida = $todasDisciplinas->first(
-                    fn (Disciplina $d) => Str::lower(Str::ascii($d->nome)) === Str::lower(Str::ascii($nomeParaCriar))
-                );
-
-                if (! $disciplinaEscolhida) {
-                    $disciplinaEscolhida = Disciplina::create([
-                        'nome' => $nomeParaCriar,
-                        'aulas_semanais' => $aulasSemanais,
-                        'carga_horaria_anual' => $aulasSemanais * 40,
-                    ]);
-                    $todasDisciplinas->push($disciplinaEscolhida);
-                }
-            } else {
-                $idManual = is_array($decisaoManual)
-                    ? (int) ($decisaoManual['disciplina_id'] ?? 0)
-                    : (int) $acao;
-
-                if ($idManual > 0) {
-                    $disciplinaEscolhida = $todasDisciplinas->firstWhere('id_disciplina', $idManual)
-                        ?? Disciplina::find($idManual);
-                }
-            }
-        }
-
-        // 2. Caso não haja mapeamento manual prévio, tenta conciliação automática exata
-        if (! $disciplinaEscolhida) {
-            $disciplinaEscolhida = $todasDisciplinas->first(function (Disciplina $d) use ($normCsv) {
-                return Str::lower(Str::ascii(trim($d->nome))) === $normCsv;
-            });
-        }
-
-        // 3. Caso não haja correspondência exata, busca sugestão por similaridade/contenção
-        $sugestaoSimilar = null;
-        if (! $disciplinaEscolhida) {
-            $sugestaoSimilar = $todasDisciplinas->first(function (Disciplina $d) use ($normCsv) {
-                $discNorm = Str::lower(Str::ascii(trim($d->nome)));
-
-                return $discNorm !== '' && (str_contains($normCsv, $discNorm) || str_contains($discNorm, $normCsv));
-            });
-
-            // No modo sem flag de conciliação explícita e sem ciclo vinculado, cria a disciplina com seu nome exato
-            if (! $exigirConciliacaoDisciplinas && $turma->ciclo_id === null) {
-                $disciplinaEscolhida = Disciplina::create([
-                    'nome' => $nomeSanitizado,
-                    'aulas_semanais' => 2,
-                    'carga_horaria_anual' => 80,
+            // Bloqueia tentativas de criar disciplinas via CSV: o cadastro e vínculo são exclusivos do usuário
+            if ($acao !== 'vincular' && ! is_numeric($acao)) {
+                throw ValidationException::withMessages([
+                    "mapeamentos_disciplinas.{$nomeSanitizado}.acao" => "Ação inválida para '{$nomeSanitizado}'. A importação CSV permite apenas correlacionar a uma disciplina já vinculada à turma ou ignorar a coluna.",
                 ]);
-                $todasDisciplinas->push($disciplinaEscolhida);
-            }
-        }
-
-        // 4. Se exigir conciliação e a disciplina não foi localizada automaticamente, registra pendência para o modal
-        if (! $disciplinaEscolhida) {
-            if (! isset($disciplinasPendentes[$nomeSanitizado])) {
-                $disciplinasPendentes[$nomeSanitizado] = [
-                    'nome_csv' => $nomeSanitizado,
-                    'sugestao_disciplina_id' => $sugestaoSimilar?->id_disciplina,
-                    'sugestao_disciplina_nome' => $sugestaoSimilar?->nome,
-                ];
             }
 
-            return null;
-        }
+            $idManual = is_array($decisaoManual)
+                ? (int) ($decisaoManual['disciplina_id'] ?? $decisaoManual['id_disciplina'] ?? 0)
+                : (int) $acao;
 
-        // 5. Vincula a disciplina conciliada ao Ciclo informado manualmente ou ao Ciclo da Turma
-        $cicloIdInformado = is_array($decisaoManual) && ! empty($decisaoManual['ciclo_id'])
-            ? (int) $decisaoManual['ciclo_id']
-            : null;
+            // Busca exclusivamente na coleção de disciplinas já vinculadas à turma (impede cruzar ciclos)
+            $disciplinaEscolhida = $disciplinasDaTurma->firstWhere('id_disciplina', $idManual);
 
-        if ($cicloIdInformado) {
-            $disciplinaEscolhida->ciclos()->syncWithoutDetaching([$cicloIdInformado]);
-            // Requisito pedagógico: se a Turma não possuir ciclo definido, associa também a turma a este Ciclo
-            if ($turma->ciclo_id === null) {
-                $turma->update(['ciclo_id' => $cicloIdInformado]);
+            if (! $disciplinaEscolhida) {
+                throw ValidationException::withMessages([
+                    "mapeamentos_disciplinas.{$nomeSanitizado}.disciplina_id" => "A disciplina selecionada para '{$nomeSanitizado}' não está vinculada à turma '{$turma->nome_identificador}'.",
+                ]);
             }
-        } elseif ($turma->ciclo_id !== null) {
-            $disciplinaEscolhida->ciclos()->syncWithoutDetaching([$turma->ciclo_id]);
+
+            return $disciplinaEscolhida;
         }
 
-        if (! $turma->disciplinas()->where('disciplinas.id_disciplina', $disciplinaEscolhida->id_disciplina)->exists()) {
-            $professorPadraoId = $disciplinaEscolhida->professores()->first()?->id;
-            TurmaDisciplina::firstOrCreate(
-                [
-                    'turma_id' => $turma->id_turma,
-                    'disciplina_id' => $disciplinaEscolhida->id_disciplina,
-                ],
-                [
-                    'professor_id' => $professorPadraoId,
-                ]
-            );
+        // 2. Conciliação automática exata restrita às disciplinas já vinculadas à turma
+        $correspondenciasExatas = $disciplinasDaTurma->filter(function (Disciplina $d) use ($normCsv) {
+            return Str::lower(Str::ascii(trim($d->nome))) === $normCsv;
+        })->values();
+
+        // Retorna imediatamente a disciplina da turma sem alterar nenhum vínculo de ciclo, turma ou professor
+        if ($correspondenciasExatas->count() === 1) {
+            return $correspondenciasExatas->first();
         }
 
-        return $disciplinaEscolhida;
+        // 3. Sem correspondência exata única na turma: busca sugestão por similaridade apenas na grade da turma
+        $sugestaoSimilar = $correspondenciasExatas->first() ?? $disciplinasDaTurma->first(function (Disciplina $d) use ($normCsv) {
+            $discNorm = Str::lower(Str::ascii(trim($d->nome)));
+
+            return $discNorm !== '' && (str_contains($normCsv, $discNorm) || str_contains($discNorm, $normCsv));
+        });
+
+        // 4. Registra pendência para o Especialista correlacionar a uma disciplina da turma ou ignorar a coluna
+        if (! isset($disciplinasPendentes[$nomeSanitizado])) {
+            $disciplinasPendentes[$nomeSanitizado] = [
+                'nome_csv' => $nomeSanitizado,
+                'sugestao_disciplina_id' => $sugestaoSimilar?->id_disciplina,
+                'sugestao_disciplina_nome' => $sugestaoSimilar?->nome,
+            ];
+        }
+
+        return null;
     }
 
     /**
-     * Compara as notas extraídas da planilha com as notas já registradas no banco de dados para a turma.
-     * Identifica divergências quando uma nota de período já cadastrado difere da nota da planilha em mais de 0.01 ponto.
+     * Compara as notas e as faltas extraídas da planilha com o histórico já registrado no banco para a turma.
+     * Identifica divergências quando uma nota difere em mais de 0.01 ponto ou quando a quantidade de faltas
+     * consolidada para um período já cadastrado difere do valor atualmente salvo.
      *
      * @param  Turma  $turma  Turma que está sendo processada
-     * @param  array  $alunosDados  Array de alunos com suas respectivas notas
-     * @return array<int, array{usuario_id: int, nome_aluno: string, disciplina_id: int, nome_disciplina: string, periodo_letivo: string, nota_atual: float, nova_nota: float}>
+     * @param  array  $alunosDados  Array de alunos com suas respectivas notas e faltas
+     * @return array<int, array<string, mixed>>
      */
-    public function detectarDivergenciasNotas(Turma $turma, array $alunosDados): array
+    public function detectarDivergenciasNotas(Turma $turma, array $alunosDados, ?string $dataFallback = null): array
     {
-        $divergencias = [];
+        $mapaDivergencias = [];
 
-        // Carrega em cache as notas existentes da turma para verificação eficiente sem N+1
+        // Carrega em cache as notas e frequências existentes da turma sem N+1
         $notasExistentes = Nota::with('disciplina')
             ->where('turma_id', $turma->id_turma)
             ->get()
             ->groupBy(fn (Nota $n) => "{$n->usuario_id}_{$n->disciplina_id}_{$n->periodo_letivo}");
 
-        foreach ($alunosDados as $alunoItem) {
-            $usuarioId = $alunoItem['usuario_id'];
-            $nomeAluno = $alunoItem['nome_aluno'];
+        $frequenciasExistentes = Frequencia::with('disciplina')
+            ->where('turma_id', $turma->id_turma)
+            ->get()
+            ->groupBy(fn (Frequencia $f) => "{$f->usuario_id}_{$f->disciplina_id}");
 
-            foreach ($alunoItem['notas'] as $notaItem) {
-                $disciplinaId = $notaItem['disciplina_id'];
-                $periodoLetivo = $notaItem['periodo_letivo'];
+        foreach ($alunosDados as $alunoItem) {
+            $usuarioId = (int) $alunoItem['usuario_id'];
+            $nomeAluno = (string) $alunoItem['nome_aluno'];
+
+            // Indexa notas novas da planilha por chave para cruzamento com divergências de faltas
+            $novasNotasIndexadas = [];
+            foreach ($alunoItem['notas'] ?? [] as $nItem) {
+                $novasNotasIndexadas["{$usuarioId}_{$nItem['disciplina_id']}_{$nItem['periodo_letivo']}"] = (float) $nItem['valor_nota'];
+            }
+
+            // Indexa faltas novas da planilha por chave para cruzamento com divergências de notas
+            $novasFaltasIndexadas = [];
+            foreach ($alunoItem['faltas'] ?? [] as $fItem) {
+                $novasFaltasIndexadas["{$usuarioId}_{$fItem['disciplina_id']}_{$fItem['periodo_letivo']}"] = (int) $fItem['quantidade_faltas'];
+            }
+
+            // 1. Verifica divergências de notas em etapas já cadastradas
+            foreach ($alunoItem['notas'] ?? [] as $notaItem) {
+                $disciplinaId = (int) $notaItem['disciplina_id'];
+                $periodoLetivo = (string) $notaItem['periodo_letivo'];
                 $novaNota = (float) $notaItem['valor_nota'];
 
                 $chave = "{$usuarioId}_{$disciplinaId}_{$periodoLetivo}";
@@ -902,9 +1211,8 @@ class EspecialistaDashboardService
                 if ($notaRegistrada !== null) {
                     $notaAtual = (float) $notaRegistrada->valor_nota;
 
-                    // Se a nota cadastrada for diferente da nota da planilha (diferença > 0.01)
                     if (abs($notaAtual - $novaNota) > 0.01) {
-                        $divergencias[] = [
+                        $mapaDivergencias[$chave] = [
                             'usuario_id' => $usuarioId,
                             'nome_aluno' => $nomeAluno,
                             'disciplina_id' => $disciplinaId,
@@ -912,19 +1220,80 @@ class EspecialistaDashboardService
                             'periodo_letivo' => $periodoLetivo,
                             'nota_atual' => $notaAtual,
                             'nova_nota' => $novaNota,
+                            'tipo_divergencia' => 'nota',
+                            'faltas_atuais' => null,
+                            'novas_faltas' => $novasFaltasIndexadas[$chave] ?? null,
+                        ];
+                    }
+                }
+            }
+
+            // 2. Verifica divergências de faltas em etapas já sincronizadas no banco
+            foreach ($alunoItem['faltas'] ?? [] as $faltaItem) {
+                $disciplinaId = (int) $faltaItem['disciplina_id'];
+                $periodoLetivo = (string) $faltaItem['periodo_letivo'];
+                $novasFaltas = (int) $faltaItem['quantidade_faltas'];
+
+                $chave = "{$usuarioId}_{$disciplinaId}_{$periodoLetivo}";
+                $dataRef = $this->obterDataReferenciaPeriodo($turma, $periodoLetivo, $dataFallback);
+                $chavePeriodoAscii = Str::lower(Str::ascii(trim($periodoLetivo)));
+
+                $freqsAlunoDisc = $frequenciasExistentes->get("{$usuarioId}_{$disciplinaId}", collect());
+                $freqRegistrada = $freqsAlunoDisc->first(function (Frequencia $f) use ($dataRef, $chavePeriodoAscii) {
+                    if (! empty($f->justificativa) && preg_match('/\(([^)]+)\)\s*$/u', $f->justificativa, $m)) {
+                        $tagNorm = $this->normalizarPeriodoLetivo($m[1], trim($m[1])) ?? trim($m[1]);
+
+                        return Str::lower(Str::ascii($tagNorm)) === $chavePeriodoAscii;
+                    }
+
+                    $dAula = $f->data_aula instanceof \DateTimeInterface
+                        ? $f->data_aula->format('Y-m-d')
+                        : substr((string) $f->data_aula, 0, 10);
+
+                    return $dAula === $dataRef;
+                });
+
+                if ($freqRegistrada !== null) {
+                    $faltasAtuais = in_array($freqRegistrada->status_presenca, ['Falta', 'Falta Justificada'], true)
+                        ? (int) $freqRegistrada->quantidade_aulas
+                        : 0;
+
+                    if (isset($mapaDivergencias[$chave])) {
+                        $mapaDivergencias[$chave]['faltas_atuais'] = $faltasAtuais;
+                        $mapaDivergencias[$chave]['novas_faltas'] = $novasFaltas;
+                        if ($faltasAtuais !== $novasFaltas) {
+                            $mapaDivergencias[$chave]['tipo_divergencia'] = 'ambos';
+                        }
+                    } elseif ($faltasAtuais !== $novasFaltas) {
+                        $notaExistentePeriodo = $notasExistentes->get($chave)?->first();
+                        $notaBase = $notaExistentePeriodo !== null
+                            ? (float) $notaExistentePeriodo->valor_nota
+                            : ($novasNotasIndexadas[$chave] ?? 0.0);
+
+                        $mapaDivergencias[$chave] = [
+                            'usuario_id' => $usuarioId,
+                            'nome_aluno' => $nomeAluno,
+                            'disciplina_id' => $disciplinaId,
+                            'nome_disciplina' => ($faltaItem['nome_disciplina'] ?? null) ?: ($freqRegistrada->disciplina?->nome ?? 'Disciplina'),
+                            'periodo_letivo' => $periodoLetivo,
+                            'nota_atual' => $notaBase,
+                            'nova_nota' => $novasNotasIndexadas[$chave] ?? $notaBase,
+                            'tipo_divergencia' => 'falta',
+                            'faltas_atuais' => $faltasAtuais,
+                            'novas_faltas' => $novasFaltas,
                         ];
                     }
                 }
             }
         }
 
-        return $divergencias;
+        return array_values($mapaDivergencias);
     }
 
     /**
      * Efetua a persistência transacional (upsert) dos registros de notas e faltas extraídos.
      * Ajusta automaticamente a escala de nota máxima (10.0, 30.0, 35.0 ou 100.0) de acordo com os dados.
-     * Respeita a decisão do Especialista ('atualizar' ou 'manter') para períodos divergentes.
+     * Respeita a decisão do Especialista ('atualizar' ou 'manter') para períodos divergentes em notas e faltas.
      */
     public function sincronizarRegistrosAcademicos(
         Turma $turma,
@@ -938,11 +1307,19 @@ class EspecialistaDashboardService
         $frequenciasSincronizadas = 0;
         $alertas = [];
 
-        // Mapeia chaves de divergências caso a opção seja manter as notas anteriores
-        $chavesDivergentes = [];
+        // Mapeia chaves de divergências separando notas e faltas caso a opção seja manter o histórico anterior
+        $chavesNotasDivergentes = [];
+        $chavesFaltasDivergentes = [];
         if ($decisaoDivergencias === 'manter') {
             foreach ($divergencias as $div) {
-                $chavesDivergentes["{$div['usuario_id']}_{$div['disciplina_id']}_{$div['periodo_letivo']}"] = true;
+                $chaveItem = "{$div['usuario_id']}_{$div['disciplina_id']}_{$div['periodo_letivo']}";
+                $tipoDiv = (string) ($div['tipo_divergencia'] ?? 'nota');
+                if (in_array($tipoDiv, ['nota', 'ambos'], true)) {
+                    $chavesNotasDivergentes[$chaveItem] = true;
+                }
+                if (in_array($tipoDiv, ['falta', 'ambos'], true)) {
+                    $chavesFaltasDivergentes[$chaveItem] = true;
+                }
             }
         }
 
@@ -952,7 +1329,8 @@ class EspecialistaDashboardService
             $periodoLetivo,
             $dataAula,
             $decisaoDivergencias,
-            $chavesDivergentes,
+            $chavesNotasDivergentes,
+            $chavesFaltasDivergentes,
             &$notasSincronizadas,
             &$frequenciasSincronizadas
         ) {
@@ -965,12 +1343,13 @@ class EspecialistaDashboardService
                     $chaveNota = "{$usuarioId}_{$notaItem['disciplina_id']}_{$periodoDaNota}";
 
                     // Se a decisão for manter, pula notas divergentes de períodos já cadastrados
-                    if ($decisaoDivergencias === 'manter' && isset($chavesDivergentes[$chaveNota])) {
+                    if ($decisaoDivergencias === 'manter' && isset($chavesNotasDivergentes[$chaveNota])) {
                         continue;
                     }
 
-                    // Determina o valor máximo oficial correspondente ao período (1º Tri: 30, 2º Tri: 30, 3º Tri: 40)
-                    $valorMaximoNota = $this->obterValorMaximoPeriodo($periodoDaNota);
+                    // Determina a data de referência oficial e o valor máximo conforme o período da nota
+                    $dataNota = $this->obterDataReferenciaPeriodo($turma, $periodoDaNota, $dataAula);
+                    $valorMaximoNota = $this->obterValorMaximoPeriodoComTurma($turma, $periodoDaNota);
 
                     Nota::updateOrCreate(
                         [
@@ -983,28 +1362,38 @@ class EspecialistaDashboardService
                             'tipo_avaliacao' => $notaItem['tipo_avaliacao'] ?? 'Diário Consolidado',
                             'valor_nota' => $notaItem['valor_nota'],
                             'valor_maximo' => $valorMaximoNota,
-                            'data_registro' => $dataAula,
+                            'data_registro' => $dataNota,
                             'observacoes' => 'Importado via diário escolar consolidado do Especialista',
                         ]
                     );
                     $notasSincronizadas++;
                 }
 
-                // 2. Sincroniza cada registro de faltas
+                // 2. Sincroniza cada registro de faltas respeitando decisões de divergência e marcando a etapa na justificativa
                 foreach ($alunoItem['faltas'] as $faltaItem) {
-                    $qtdFaltas = $faltaItem['quantidade_faltas'];
+                    $qtdFaltas = (int) $faltaItem['quantidade_faltas'];
+                    $periodoDaFalta = $faltaItem['periodo_letivo'] ?? $periodoLetivo;
+                    $chaveFalta = "{$usuarioId}_{$faltaItem['disciplina_id']}_{$periodoDaFalta}";
+
+                    if ($decisaoDivergencias === 'manter' && isset($chavesFaltasDivergentes[$chaveFalta])) {
+                        continue;
+                    }
+
+                    $dataFalta = $this->obterDataReferenciaPeriodo($turma, $periodoDaFalta, $dataAula);
 
                     Frequencia::updateOrCreate(
                         [
                             'turma_id' => $turma->id_turma,
                             'disciplina_id' => $faltaItem['disciplina_id'],
                             'usuario_id' => $usuarioId,
-                            'data_aula' => $dataAula,
+                            'data_aula' => $dataFalta,
                         ],
                         [
                             'quantidade_aulas' => max(1, $qtdFaltas),
                             'status_presenca' => $qtdFaltas > 0 ? 'Falta' : 'Presente',
-                            'justificativa' => $qtdFaltas > 0 ? 'Registro de faltas via diário escolar' : null,
+                            'justificativa' => $qtdFaltas > 0
+                                ? "Registro de faltas via diário escolar ({$periodoDaFalta})"
+                                : "Presença integral via diário escolar ({$periodoDaFalta})",
                         ]
                     );
                     $frequenciasSincronizadas++;
@@ -1043,21 +1432,61 @@ class EspecialistaDashboardService
 
     /**
      * Calcula a taxa percentual de absenteísmo (faltas) da turma.
+     * Respeita o filtro opcional de período e projeta a carga horária prevista por disciplina (LDB Art. 24)
+     * quando os lançamentos provêm de importação consolidada CSV (onde não há chamadas diárias avulsas).
      */
     public function calcularTaxaAbsenteismoTurma(Turma $turma, ?string $periodo = null): float
     {
-        $query = Frequencia::where('turma_id', $turma->id_turma);
+        $frequencias = Frequencia::with('disciplina')
+            ->where('turma_id', $turma->id_turma)
+            ->get();
 
-        $totalAulas = (int) (clone $query)->sum('quantidade_aulas');
-        if ($totalAulas === 0) {
+        if ($frequencias->isEmpty()) {
             return 0.0;
         }
 
-        $faltas = (int) (clone $query)
-            ->whereIn('status_presenca', ['Falta', 'Falta Justificada'])
-            ->sum('quantidade_aulas');
+        $periodoLetivoTurma = $turma->periodoLetivo()->with('divisoes')->first()
+            ?? PeriodoLetivo::where('ano', $turma->ano_letivo)->with('divisoes')->first();
+        $totalDivisoes = max(1, $periodoLetivoTurma?->divisoes?->count() ?: 3);
 
-        return round(($faltas / $totalAulas) * 100, 2);
+        if (! empty($periodo) && strtolower(trim($periodo)) !== 'todos') {
+            $frequencias = $frequencias->filter(
+                fn (Frequencia $f) => $this->pertenceAoPeriodoFrequencia($f, $periodo, $periodoLetivoTurma)
+            );
+        }
+
+        if ($frequencias->isEmpty()) {
+            return 0.0;
+        }
+
+        $somaFaltas = 0;
+        $somaAulas = 0;
+
+        foreach ($frequencias->groupBy(fn (Frequencia $f) => "{$f->usuario_id}_{$f->disciplina_id}") as $freqsGrupo) {
+            $faltasGrupo = (int) $freqsGrupo
+                ->whereIn('status_presenca', ['Falta', 'Falta Justificada'])
+                ->sum('quantidade_aulas');
+            $aulasRegistradas = (int) $freqsGrupo->sum('quantidade_aulas');
+            $temOrigemCsv = $freqsGrupo->contains(
+                fn (Frequencia $f) => str_contains((string) $f->justificativa, 'via diário escolar')
+            );
+
+            if (! $temOrigemCsv && $aulasRegistradas > $faltasGrupo) {
+                $aulasGrupo = $aulasRegistradas;
+            } else {
+                $etapasLancadas = max(1, $freqsGrupo->count());
+                $disc = $freqsGrupo->first()?->disciplina;
+                $aulasPorEtapa = $disc
+                    ? $this->calcularAulasPrevistasDisciplina($disc, $totalDivisoes, false)
+                    : max(15, (int) round(80 / $totalDivisoes));
+                $aulasGrupo = max($faltasGrupo, $aulasPorEtapa * $etapasLancadas);
+            }
+
+            $somaFaltas += $faltasGrupo;
+            $somaAulas += $aulasGrupo;
+        }
+
+        return $somaAulas > 0 ? round(($somaFaltas / $somaAulas) * 100, 2) : 0.0;
     }
 
     /**
@@ -1462,38 +1891,50 @@ class EspecialistaDashboardService
     /**
      * Gera a visão geral consolidada com KPIs, médias por turma e atualizações recentes
      * para o painel geral (/dashboard/geral), customizada por papel (Especialista vs Professor).
+     *
+     * @return array<string, mixed>
      */
     public function obterVisaoGeral(User $usuario, ?string $divisaoFiltro = null): array
     {
         // 0. Identifica o período letivo ativo e suas divisões
         $periodoAtivo = PeriodoLetivo::with('divisoes')->where('ativo', true)->first();
         $divisaoAtual = $periodoAtivo?->obterDivisaoAtual();
-        $divisaoEfetiva = $divisaoFiltro ?: ($divisaoAtual?->nome ?? null);
+        $divisaoEfetiva = $divisaoFiltro ?: ($divisaoAtual ? $divisaoAtual->nome : null);
         $divisaoObjeto = $periodoAtivo?->divisoes->firstWhere('nome', $divisaoEfetiva);
         $pontosDivisao = $divisaoObjeto ? (float) $divisaoObjeto->pontos : 30.0;
+        $pontosConsolidados = $periodoAtivo?->divisoes
+            ->filter(fn ($divisao) => $divisao->data_fim && Carbon::parse($divisao->data_fim)->lt(Carbon::today()))
+            ->sum('pontos') ?? 0.0;
 
         // 1. Determina as turmas do escopo com base no papel do usuário
         $isDocenteEstrito = $usuario->isProfessor() && ! $usuario->canManageAcademic();
 
         $anoVigente = $periodoAtivo?->ano;
+        $totalDivisoesPeriodo = max(1, $periodoAtivo?->divisoes?->count() ?: 3);
 
         if ($isDocenteEstrito) {
-            // Diretriz 3.4a: Garante que as disciplinas vinculadas ao professor propaguem seus vínculos com os Ciclos e Turmas
-            $disciplinasDoProfessor = $usuario->disciplinasDocente()->with('ciclos.turmas')->get();
-            foreach ($disciplinasDoProfessor as $discDocente) {
-                $discDocente->sincronizarComTurmasDosCiclos();
-            }
+            // Diretriz 3.4a: a propagação dos vínculos Disciplina → Ciclos → Turmas acontece nas rotas de escrita
+            // (CicloController/DisciplinaController). Aqui o GET apenas LÊ, evitando DELETE/INSERT a cada acesso ao painel.
+            $disciplinasDoProfessor = $usuario->disciplinasDocente()->get();
 
-            // Identifica as turmas e disciplinas onde o professor atua
+            // Identifica as turmas e disciplinas onde o professor atua (diretas ou herdadas dos ciclos)
             $vinculosDocente = TurmaDisciplina::where('professor_id', $usuario->id)->get();
-            $turmasIds = $vinculosDocente->pluck('turma_id')->unique()->filter()->values();
             $disciplinasIdsProf = $vinculosDocente->pluck('disciplina_id')
                 ->merge($disciplinasDoProfessor->pluck('id_disciplina'))
                 ->unique()
                 ->filter()
                 ->values();
 
-            // Considera estritamente as turmas ativas do ano letivo em vigor
+            $turmasIdsHeranca = $disciplinasIdsProf->isNotEmpty()
+                ? TurmaDisciplina::whereIn('disciplina_id', $disciplinasIdsProf)->pluck('turma_id')
+                : collect();
+            $turmasIds = $vinculosDocente->pluck('turma_id')
+                ->merge($turmasIdsHeranca)
+                ->unique()
+                ->filter()
+                ->values();
+
+            // Considera estritamente as turmas ativas do ano letivo em vigor vinculadas ao docente
             $queryTurmasDocente = Turma::where('status', 'Ativa');
             if ($anoVigente) {
                 $queryTurmasDocente->where('ano_letivo', $anoVigente);
@@ -1503,8 +1944,11 @@ class EspecialistaDashboardService
                 $turmas = (clone $queryTurmasDocente)->whereIn('id_turma', $turmasIds)
                     ->orderBy('nome_identificador')
                     ->get();
-            } else {
+            } elseif ($disciplinasIdsProf->isNotEmpty()) {
                 $turmas = $queryTurmasDocente->orderBy('nome_identificador')->get();
+            } else {
+                // Professor sem disciplinas nem turmas atribuídas não deve herdar dados fictícios ou globais
+                $turmas = collect();
             }
         } else {
             // Especialistas e Administradores visualizam estritamente as turmas ativas do ano letivo em vigor
@@ -1516,31 +1960,94 @@ class EspecialistaDashboardService
             $disciplinasIdsProf = collect();
         }
 
-        // Se nenhum período estiver ativo e nenhuma turma ativa existir, fallback geral
-        if ($turmas->isEmpty() && ! $anoVigente) {
+        // Se nenhum período estiver ativo e nenhuma turma ativa existir, fallback geral apenas para gestão
+        if ($turmas->isEmpty() && ! $anoVigente && ! $isDocenteEstrito) {
             $turmas = Turma::orderBy('nome_identificador')->get();
         }
 
         $turmasIdsList = $turmas->pluck('id_turma')->toArray();
+
+        // 1.1 Pré-carregamento único (elimina o N+1): em vez de consultar o banco dentro dos laços
+        // disciplina × turma × aluno, buscamos tudo de uma vez e agrupamos em memória por chaves compostas.
+        $filtrarPorDivisao = $divisaoEfetiva && $divisaoEfetiva !== 'todos';
+
+        // Notas do escopo já filtradas pela etapa (mesmo filtro que antes era aplicado em cada consulta)
+        $notasEscopo = empty($turmasIdsList)
+            ? collect()
+            : Nota::whereIn('turma_id', $turmasIdsList)
+                ->when($filtrarPorDivisao, fn ($q) => $q->where('periodo_letivo', $divisaoEfetiva))
+                ->get();
+        $notasPorTurma = $notasEscopo->groupBy('turma_id');
+        $notasPorTurmaDisc = $notasEscopo->groupBy(fn (Nota $n) => "{$n->turma_id}_{$n->disciplina_id}");
+        $notasPorAluno = $notasEscopo->groupBy(fn (Nota $n) => "{$n->turma_id}_{$n->disciplina_id}_{$n->usuario_id}");
+
+        // Frequências do escopo sem filtro de data: o recorte por etapa/intervalo é feito em memória,
+        // pois registros via CSV usam marcador textual e registros regulares usam data_aula
+        $freqsEscopo = empty($turmasIdsList)
+            ? collect()
+            : Frequencia::with('disciplina')->whereIn('turma_id', $turmasIdsList)->get();
+        $freqsPorTurma = $freqsEscopo->groupBy('turma_id');
+        $freqsPorTurmaDisc = $freqsEscopo->groupBy(fn (Frequencia $f) => "{$f->turma_id}_{$f->disciplina_id}");
+        $freqsPorAluno = $freqsEscopo->groupBy(fn (Frequencia $f) => "{$f->turma_id}_{$f->disciplina_id}_{$f->usuario_id}");
+
+        // Matrículas ativas com o aluno carregado (2 queries no total, em vez de 2 por disciplina)
+        $matriculasAtivasEscopo = empty($turmasIdsList)
+            ? collect()
+            : Matricula::with('aluno')
+                ->whereIn('turma_id', $turmasIdsList)
+                ->where('status_matricula', 'Ativo')
+                ->get();
+
+        // Intervalo de datas equivalente ao antigo whereBetween('data_aula', ...) aplicado aos registros regulares
+        $intervaloFrequencia = null;
+        if ($divisaoEfetiva === 'todos') {
+            if ($periodoAtivo !== null && $periodoAtivo->data_inicio && $periodoAtivo->data_fim) {
+                $intervaloFrequencia = [$periodoAtivo->data_inicio, $periodoAtivo->data_fim];
+            }
+        } elseif ($divisaoObjeto !== null && $divisaoObjeto->data_inicio && $divisaoObjeto->data_fim) {
+            $intervaloFrequencia = [$divisaoObjeto->data_inicio, $divisaoObjeto->data_fim];
+        }
+
+        /**
+         * Soma aulas e faltas de registros regulares (não CSV) respeitando o intervalo da etapa.
+         * Retorna [aulas, faltas], reproduzindo os antigos SUM(quantidade_aulas) feitos no banco.
+         *
+         * @return array{0: int, 1: int}
+         */
+        $somarFrequenciaRegular = function (Collection $freqs) use ($intervaloFrequencia): array {
+            if ($intervaloFrequencia !== null) {
+                // Normaliza para 'Y-m-d' para comparar datas como texto, de forma inclusiva (igual ao BETWEEN)
+                $inicio = Carbon::parse($intervaloFrequencia[0])->format('Y-m-d');
+                $fim = Carbon::parse($intervaloFrequencia[1])->format('Y-m-d');
+                $freqs = $freqs->filter(function (Frequencia $f) use ($inicio, $fim) {
+                    // Carbon::parse aceita tanto string quanto objeto de data, normalizando para 'Y-m-d'
+                    $data = Carbon::parse($f->data_aula)->format('Y-m-d');
+
+                    return $data >= $inicio && $data <= $fim;
+                });
+            }
+
+            return [
+                (int) $freqs->sum('quantidade_aulas'),
+                (int) $freqs->whereIn('status_presenca', ['Falta', 'Falta Justificada'])->sum('quantidade_aulas'),
+            ];
+        };
 
         // 2. Calcula os indicadores por turma (Médias de notas e Frequências)
         $mediasTurmas = [];
         $frequenciasTurmas = [];
         $somaMediasTurmas = 0.0;
         $turmasComNota = 0;
-        $totalAulasGeral = 0;
-        $totalFaltasGeral = 0;
+        $somaFrequenciasTurmas = 0.0;
+        $turmasComFrequencia = 0;
 
         foreach ($turmas as $turma) {
-            // Consulta de notas da turma (filtrando disciplinas do docente e período letivo)
-            $queryNotas = Nota::where('turma_id', $turma->id_turma);
+            // Notas da turma lidas do agrupamento em memória (já filtradas pela etapa); o docente vê só suas disciplinas
+            $notas = $notasPorTurma->get($turma->id_turma, collect());
             if ($isDocenteEstrito && $disciplinasIdsProf->isNotEmpty()) {
-                $queryNotas->whereIn('disciplina_id', $disciplinasIdsProf);
+                $notas = $notas->whereIn('disciplina_id', $disciplinasIdsProf);
             }
-            if ($divisaoEfetiva && $divisaoEfetiva !== 'todos') {
-                $queryNotas->where('periodo_letivo', $divisaoEfetiva);
-            }
-            $notas = $queryNotas->get();
+            $mediaTurma = 0.0;
 
             if ($notas->isNotEmpty()) {
                 // Converte cada avaliação proporcionalmente para a escala de 0 a 10
@@ -1550,162 +2057,281 @@ class EspecialistaDashboardService
                     return ((float) $nota->valor_nota / $max) * 10;
                 })->avg();
 
+                $somaMediasTurmas += (float) $aproveitamentoTurma;
                 $mediaTurma = round((float) $aproveitamentoTurma, 1);
-                $somaMediasTurmas += $mediaTurma;
                 $turmasComNota++;
-            } else {
-                $mediaTurma = 0.0;
             }
 
-            // Consulta de faltas e presenças da turma
-            $queryFreq = Frequencia::where('turma_id', $turma->id_turma);
+            // Faltas e presenças da turma lidas da memória (compatível com chamadas regulares e diário CSV)
+            $freqsTurmaBrutas = $freqsPorTurma->get($turma->id_turma, collect());
             if ($isDocenteEstrito && $disciplinasIdsProf->isNotEmpty()) {
-                $queryFreq->whereIn('disciplina_id', $disciplinasIdsProf);
+                $freqsTurmaBrutas = $freqsTurmaBrutas->whereIn('disciplina_id', $disciplinasIdsProf);
             }
-            $aulasTurma = (int) (clone $queryFreq)->sum('quantidade_aulas');
-            $faltasTurma = (int) (clone $queryFreq)->whereIn('status_presenca', ['Falta', 'Falta Justificada'])->sum('quantidade_aulas');
+            $temOrigemCsvTurma = $freqsTurmaBrutas->contains(
+                fn (Frequencia $f) => str_contains((string) $f->justificativa, 'via diário escolar')
+            );
 
-            $totalAulasGeral += $aulasTurma;
-            $totalFaltasGeral += $faltasTurma;
+            if ($temOrigemCsvTurma) {
+                // Lançamentos consolidados via CSV filtram pelo marcador de etapa ou calendário e projetam aulas previstas
+                $freqsFiltradas = ($divisaoEfetiva && $divisaoEfetiva !== 'todos')
+                    ? $freqsTurmaBrutas->filter(fn (Frequencia $f) => $this->pertenceAoPeriodoFrequencia($f, $divisaoEfetiva, $periodoAtivo))
+                    : $freqsTurmaBrutas;
 
-            $presencaTurma = $aulasTurma > 0
-                ? (int) round((1 - ($faltasTurma / $aulasTurma)) * 100)
-                : 100;
+                $aulasTurma = 0;
+                $faltasTurma = 0;
+                foreach ($freqsFiltradas->groupBy(fn (Frequencia $f) => "{$f->usuario_id}_{$f->disciplina_id}") as $grupo) {
+                    $faltasGrupo = (int) $grupo->whereIn('status_presenca', ['Falta', 'Falta Justificada'])->sum('quantidade_aulas');
+                    $aulasReg = (int) $grupo->sum('quantidade_aulas');
+                    $csvGrupo = $grupo->contains(fn (Frequencia $f) => str_contains((string) $f->justificativa, 'via diário escolar'));
 
-            $mediasTurmas[] = [
-                'id' => $turma->id_turma,
-                'turma' => $turma->nome_identificador,
-                'nota' => $mediaTurma,
-            ];
+                    if (! $csvGrupo && $aulasReg > $faltasGrupo) {
+                        $aulasGrupo = $aulasReg;
+                    } else {
+                        $etapasLancadas = max(1, $grupo->count());
+                        $discObj = $grupo->first()?->disciplina;
+                        $aulasEtapa = $discObj
+                            ? $this->calcularAulasPrevistasDisciplina($discObj, $totalDivisoesPeriodo, false)
+                            : max(15, (int) round(80 / $totalDivisoesPeriodo));
+                        $aulasGrupo = max($faltasGrupo, $aulasEtapa * $etapasLancadas);
+                    }
+                    $faltasTurma += $faltasGrupo;
+                    $aulasTurma += $aulasGrupo;
+                }
+            } else {
+                // Registros regulares: soma em memória dentro do intervalo da etapa (antes: 2 SUMs no banco por turma)
+                [$aulasTurma, $faltasTurma] = $somarFrequenciaRegular($freqsTurmaBrutas);
+            }
 
-            $frequenciasTurmas[] = [
-                'id' => $turma->id_turma,
-                'turma' => $turma->nome_identificador,
-                'percentual' => $presencaTurma,
-            ];
+            if ($notas->isNotEmpty()) {
+                $mediasTurmas[] = [
+                    'id' => $turma->id_turma,
+                    'turma' => $turma->nome_identificador,
+                    'nota' => $mediaTurma,
+                ];
+            }
+
+            if ($aulasTurma > 0) {
+                $presencaTurma = (1 - ($faltasTurma / $aulasTurma)) * 100;
+                $somaFrequenciasTurmas += $presencaTurma;
+                $turmasComFrequencia++;
+                $frequenciasTurmas[] = [
+                    'id' => $turma->id_turma,
+                    'turma' => $turma->nome_identificador,
+                    'percentual' => round($presencaTurma, 1),
+                ];
+            }
         }
 
         // 3. Consolidação dos KPIs Superiores
         // Total de alunos ativos distintos no escopo
-        $totalAlunos = Matricula::whereIn('turma_id', $turmasIdsList)
-            ->where('status_matricula', 'Ativo')
-            ->distinct('usuario_id')
-            ->count('usuario_id');
+        $totalAlunos = ! empty($turmasIdsList)
+            ? Matricula::whereIn('turma_id', $turmasIdsList)
+                ->where('status_matricula', 'Ativo')
+                ->distinct('usuario_id')
+                ->count('usuario_id')
+            : 0;
 
         // Média geral agregada (escala 0-10)
         $mediaGeral = $turmasComNota > 0 ? round($somaMediasTurmas / $turmasComNota, 1) : 0.0;
 
-        // Frequência média global em percentual
-        $frequenciaMediaPercentual = $totalAulasGeral > 0
-            ? round((1 - ($totalFaltasGeral / $totalAulasGeral)) * 100, 1)
-            : 100.0;
+        // A média aritmética dá o mesmo peso a cada turma com registros no período.
+        $frequenciaMediaPercentual = $turmasComFrequencia > 0
+            ? round($somaFrequenciasTurmas / $turmasComFrequencia, 1)
+            : null;
 
         // Total de notícias publicadas no sistema
         $noticiasCount = Noticia::count();
 
-        // 4. Últimas Atualizações Reais (Notícias recentes + Atualizações recentes de notas)
-        $atualizacoes = [];
+        // Professor enxerga apenas notificações destinadas aos alunos das suas turmas
+        $ultimasNotificacoes = $this->obterUltimasNotificacoes(
+            $isDocenteEstrito
+                ? $matriculasAtivasEscopo->pluck('usuario_id')->filter()->unique()->values()->all()
+                : null
+        );
 
-        // Notícias recentes (até 3)
-        $noticiasRecentes = Noticia::orderByDesc('created_at')->limit(3)->get();
-        foreach ($noticiasRecentes as $noticia) {
-            $atualizacoes[] = [
-                'id' => "noticia-{$noticia->id}",
-                'tipo' => 'noticia',
-                'texto' => "Nova notícia publicada: {$noticia->titulo}",
-                'tempoAtras' => $noticia->created_at ? $noticia->created_at->locale('pt_BR')->diffForHumans() : 'recentemente',
-                'timestamp' => $noticia->created_at?->timestamp ?? 0,
-            ];
+        // Nomes e detalhes das disciplinas sob regência do docente ou catálogo institucional na simulação Adm/Especialista
+        if ($isDocenteEstrito) {
+            $disciplinasDocenteColecao = $disciplinasIdsProf->isNotEmpty()
+                ? Disciplina::with(['ciclos', 'turmas' => fn ($q) => $q->withCount('alunos')])
+                    ->whereIn('id_disciplina', $disciplinasIdsProf)
+                    ->orderBy('nome')
+                    ->get()
+                : collect();
+        } else {
+            // Visão consultiva/simulação: somente leitura. A sincronização da herança de ciclos já ocorre
+            // quando ciclos/disciplinas são alterados, então não é repetida aqui (GET não deve gravar no banco).
+            $disciplinasDocenteColecao = Disciplina::with(['ciclos', 'turmas' => fn ($q) => $q->withCount('alunos')])
+                ->orderBy('nome')
+                ->get();
         }
-
-        // Notas recentes (até 3)
-        $notasRecentes = Nota::with(['turma', 'disciplina'])
-            ->whereIn('turma_id', $turmasIdsList)
-            ->orderByDesc('updated_at')
-            ->limit(3)
-            ->get();
-
-        foreach ($notasRecentes as $nota) {
-            $nomeTurma = $nota->turma?->nome_identificador ?? 'Turma';
-            $nomeDisc = $nota->disciplina?->nome ?? 'Disciplina';
-            $atualizacoes[] = [
-                'id' => "nota-{$nota->id_nota}",
-                'tipo' => 'notas',
-                'texto' => "Notas atualizadas — {$nomeTurma} ({$nomeDisc})",
-                'tempoAtras' => $nota->updated_at ? $nota->updated_at->locale('pt_BR')->diffForHumans() : 'recentemente',
-                'timestamp' => $nota->updated_at?->timestamp ?? 0,
-            ];
-        }
-
-        // Ordena atualizações por cronologia decrescente (mais recentes primeiro)
-        usort($atualizacoes, fn ($a, $b) => $b['timestamp'] <=> $a['timestamp']);
-
-        // Remove a chave de ordenação interna antes de entregar
-        $ultimasAtualizacoes = array_map(function ($item) {
-            unset($item['timestamp']);
-
-            return $item;
-        }, array_slice($atualizacoes, 0, 5));
-
-        // Nomes e detalhes das disciplinas sob regência do docente (Item 3.4a)
-        $disciplinasDocenteColecao = $isDocenteEstrito && $disciplinasIdsProf->isNotEmpty()
-            ? Disciplina::with(['ciclos', 'turmas' => fn ($q) => $q->withCount('alunos')])
-                ->whereIn('id_disciplina', $disciplinasIdsProf)
-                ->get()
-            : collect();
 
         $disciplinasDocenteNomes = $disciplinasDocenteColecao->pluck('nome')->values()->toArray();
-        $disciplinasDetalhadas = $disciplinasDocenteColecao->map(function (Disciplina $d) use ($turmasIdsList, $divisaoEfetiva, $pontosDivisao) {
-            $turmasIdsDaDisciplina = $d->turmas->pluck('id_turma')->intersect($turmasIdsList)->values();
+        $disciplinasDetalhadas = $disciplinasDocenteColecao->map(function (Disciplina $d) use (
+            $turmas,
+            $turmasIdsList,
+            $divisaoEfetiva,
+            $periodoAtivo,
+            $pontosDivisao,
+            $totalDivisoesPeriodo,
+            $isDocenteEstrito,
+            $notasPorTurmaDisc,
+            $notasPorAluno,
+            $freqsPorTurmaDisc,
+            $freqsPorAluno,
+            $matriculasAtivasEscopo,
+            $somarFrequenciaRegular
+        ) {
+            $turmasVinculadas = $d->turmas->whereIn('id_turma', $turmasIdsList)->values();
+            if ($turmasVinculadas->isEmpty() && ! empty($turmasIdsList)) {
+                // Fallback real caso haja notas/frequências lançadas diretamente na disciplina sem vínculo prévio de ciclo
+                $turmasComLancamentoIds = Nota::whereIn('turma_id', $turmasIdsList)
+                    ->where('disciplina_id', $d->id_disciplina)
+                    ->pluck('turma_id')
+                    ->merge(
+                        Frequencia::whereIn('turma_id', $turmasIdsList)
+                            ->where('disciplina_id', $d->id_disciplina)
+                            ->pluck('turma_id')
+                    )
+                    ->unique();
+                $turmasVinculadas = $turmas->whereIn('id_turma', $turmasComLancamentoIds)->values();
+            }
 
-            // Consulta alunos matriculados ativos nessas turmas
-            $matriculas = Matricula::with('aluno')
-                ->whereIn('turma_id', $turmasIdsDaDisciplina)
-                ->where('status_matricula', 'Ativo')
-                ->get();
+            $turmasIdsDaDisciplina = $turmasVinculadas->pluck('id_turma')->values();
+
+            // Calcula médias e frequências específicas DESTA disciplina em cada turma vinculada
+            $mediasDaDisciplina = [];
+            $frequenciasDaDisciplina = [];
+            $aulasEtapaDisciplina = $this->calcularAulasPrevistasDisciplina($d, $totalDivisoesPeriodo, false);
+
+            foreach ($turmasVinculadas as $turmaDisc) {
+                // Chave composta turma_disciplina usada para ler os agrupamentos pré-carregados
+                $chaveTurmaDisc = "{$turmaDisc->id_turma}_{$d->id_disciplina}";
+                $notasDiscTurma = $notasPorTurmaDisc->get($chaveTurmaDisc, collect());
+
+                if ($notasDiscTurma->isNotEmpty()) {
+                    $aproveitamento10 = (float) $notasDiscTurma->map(function ($nota) use ($pontosDivisao) {
+                        $max = $nota->valor_maximo > 0 ? (float) $nota->valor_maximo : $pontosDivisao;
+
+                        return ((float) $nota->valor_nota / max(1.0, $max)) * 10;
+                    })->avg();
+
+                    $mediasDaDisciplina[] = [
+                        'id' => $turmaDisc->id_turma,
+                        'turma' => $turmaDisc->nome_identificador,
+                        'nota' => round($aproveitamento10, 1),
+                        'aproveitamento' => round($aproveitamento10 * 10, 1),
+                    ];
+                }
+
+                $freqsDiscBrutas = $freqsPorTurmaDisc->get($chaveTurmaDisc, collect());
+                $csvDiscTurma = $freqsDiscBrutas->contains(
+                    fn (Frequencia $f) => str_contains((string) $f->justificativa, 'via diário escolar')
+                );
+
+                if ($csvDiscTurma) {
+                    $freqsDiscFiltradas = ($divisaoEfetiva && $divisaoEfetiva !== 'todos')
+                        ? $freqsDiscBrutas->filter(fn (Frequencia $f) => $this->pertenceAoPeriodoFrequencia($f, $divisaoEfetiva, $periodoAtivo))
+                        : $freqsDiscBrutas;
+
+                    $aulasDisc = 0;
+                    $faltasDisc = 0;
+                    foreach ($freqsDiscFiltradas->groupBy('usuario_id') as $grupoAluno) {
+                        $faltasAl = (int) $grupoAluno->whereIn('status_presenca', ['Falta', 'Falta Justificada'])->sum('quantidade_aulas');
+                        $etapasAl = max(1, $grupoAluno->count());
+                        $aulasDisc += max($faltasAl, $aulasEtapaDisciplina * $etapasAl);
+                        $faltasDisc += $faltasAl;
+                    }
+                } else {
+                    // Registros regulares da disciplina na turma somados em memória dentro do intervalo da etapa
+                    [$aulasDisc, $faltasDisc] = $somarFrequenciaRegular($freqsDiscBrutas);
+                }
+
+                if ($aulasDisc > 0) {
+                    $frequenciasDaDisciplina[] = [
+                        'id' => $turmaDisc->id_turma,
+                        'turma' => $turmaDisc->nome_identificador,
+                        'percentual' => round((1 - ($faltasDisc / $aulasDisc)) * 100, 1),
+                    ];
+                }
+            }
+
+            // Alunos matriculados ativos nessas turmas, filtrados da coleção pré-carregada (preserva a ordem original por id)
+            $matriculas = $turmasIdsDaDisciplina->isNotEmpty()
+                ? $matriculasAtivasEscopo->whereIn('turma_id', $turmasIdsDaDisciplina)
+                : collect();
 
             $alunosPorNota = [];
             $alunosPorFreq = [];
-
+            $todosPorNota = [];
+            $todosPorFreq = [];
             foreach ($matriculas as $mat) {
                 $aluno = $mat->aluno;
                 if (! $aluno) {
                     continue;
                 }
 
-                // Consulta de notas na disciplina
-                $qNota = Nota::where('turma_id', $mat->turma_id)
-                    ->where('disciplina_id', $d->id_disciplina)
-                    ->where('usuario_id', $aluno->id);
-                if ($divisaoEfetiva && $divisaoEfetiva !== 'todos') {
-                    $qNota->where('periodo_letivo', $divisaoEfetiva);
-                }
-                $media = $qNota->avg('valor_nota');
-                $maxNota = (float) ($qNota->max('valor_maximo') ?: $pontosDivisao);
+                // Notas do aluno na disciplina (já filtradas pela etapa) lidas do agrupamento em memória
+                $chaveAluno = "{$mat->turma_id}_{$d->id_disciplina}_{$aluno->id}";
+                $notasAluno = $notasPorAluno->get($chaveAluno, collect());
 
-                if ($media !== null && $maxNota > 0) {
-                    $percentualNota = ($media / $maxNota) * 100;
-                    if ($percentualNota < 60.0) {
-                        $turmaNome = $d->turmas->firstWhere('id_turma', $mat->turma_id)?->nome_identificador ?? 'Turma';
-                        $alunosPorNota[] = [
+                if ($notasAluno->isNotEmpty()) {
+                    $somaNotasAluno = (float) $notasAluno->sum('valor_nota');
+                    $somaMaxAluno = (float) $notasAluno->sum(fn ($n) => $n->valor_maximo > 0 ? (float) $n->valor_maximo : $pontosDivisao);
+                    if ($somaMaxAluno > 0) {
+                        $percentualNota = ($somaNotasAluno / $somaMaxAluno) * 100;
+                        $turmaRef = $turmasVinculadas->firstWhere('id_turma', $mat->turma_id);
+                        $turmaNome = $turmaRef ? $turmaRef->nome_identificador : 'Turma';
+                        // Para notas, o valor exposto é o valor absoluto dos pontos obtidos pelo estudante na etapa
+                        $todosPorNota[] = [
                             'id' => "nota-{$aluno->id}-{$d->id_disciplina}",
                             'nome' => $aluno->name,
                             'turma' => $turmaNome,
-                            'mediaAtual' => round($percentualNota, 1),
+                            'valor' => round($somaNotasAluno, 1),
+                            'pontos_maximos' => round($somaMaxAluno, 1),
+                            'percentual' => round($percentualNota, 1),
                         ];
+                        if ($percentualNota < 60.0) {
+                            $alunosPorNota[] = [
+                                'id' => "nota-{$aluno->id}-{$d->id_disciplina}",
+                                'nome' => $aluno->name,
+                                'turma' => $turmaNome,
+                                'mediaAtual' => round($somaNotasAluno, 1),
+                                'percentual' => round($percentualNota, 1),
+                            ];
+                        }
                     }
                 }
 
-                // Consulta de frequência na disciplina
-                $qFreq = Frequencia::where('turma_id', $mat->turma_id)
-                    ->where('disciplina_id', $d->id_disciplina)
-                    ->where('usuario_id', $aluno->id);
-                $aulas = (int) (clone $qFreq)->sum('quantidade_aulas');
-                $faltas = (int) (clone $qFreq)->whereIn('status_presenca', ['Falta', 'Falta Justificada'])->sum('quantidade_aulas');
+                // Frequência do aluno na disciplina lida da memória, respeitando a etapa avaliativa e a origem CSV
+                $freqsAlunoBrutas = $freqsPorAluno->get($chaveAluno, collect());
+                $csvAluno = $freqsAlunoBrutas->contains(
+                    fn (Frequencia $f) => str_contains((string) $f->justificativa, 'via diário escolar')
+                );
+
+                if ($csvAluno) {
+                    $freqsAlunoFiltradas = ($divisaoEfetiva && $divisaoEfetiva !== 'todos')
+                        ? $freqsAlunoBrutas->filter(fn (Frequencia $f) => $this->pertenceAoPeriodoFrequencia($f, $divisaoEfetiva, $periodoAtivo))
+                        : $freqsAlunoBrutas;
+                    $faltas = (int) $freqsAlunoFiltradas->whereIn('status_presenca', ['Falta', 'Falta Justificada'])->sum('quantidade_aulas');
+                    $aulas = $freqsAlunoFiltradas->isNotEmpty()
+                        ? max($faltas, $aulasEtapaDisciplina * max(1, $freqsAlunoFiltradas->count()))
+                        : 0;
+                } else {
+                    // Registros regulares do aluno somados em memória dentro do intervalo da etapa
+                    [$aulas, $faltas] = $somarFrequenciaRegular($freqsAlunoBrutas);
+                }
+
                 if ($aulas > 0) {
                     $percentualPresenca = (1 - ($faltas / $aulas)) * 100;
+                    $turmaRef = $turmasVinculadas->firstWhere('id_turma', $mat->turma_id);
+                    $turmaNome = $turmaRef ? $turmaRef->nome_identificador : 'Turma';
+                    $todosPorFreq[] = [
+                        'id' => "freq-{$aluno->id}-{$d->id_disciplina}",
+                        'nome' => $aluno->name,
+                        'turma' => $turmaNome,
+                        'valor' => round($percentualPresenca, 1),
+                    ];
                     if ($percentualPresenca < 75.0) {
-                        $turmaNome = $d->turmas->firstWhere('id_turma', $mat->turma_id)?->nome_identificador ?? 'Turma';
                         $alunosPorFreq[] = [
                             'id' => "freq-{$aluno->id}-{$d->id_disciplina}",
                             'nome' => $aluno->name,
@@ -1722,16 +2348,24 @@ class EspecialistaDashboardService
                 'aulas_semanais' => $d->aulas_semanais,
                 'carga_horaria_anual' => $d->carga_horaria_anual,
                 'ciclos' => $d->ciclos->pluck('nome')->values()->all(),
-                'turmas' => $d->turmas->map(fn ($t) => [
+                'modo_simulacao' => ! $isDocenteEstrito,
+                'turmas' => $turmasVinculadas->map(fn ($t) => [
                     'id_turma' => $t->id_turma,
                     'nome_identificador' => $t->nome_identificador,
                     'total_alunos' => $t->alunos_count ?? 0,
                 ])->values()->all(),
+                'medias' => $mediasDaDisciplina,
+                'frequencias' => $frequenciasDaDisciplina,
                 'risco' => [
                     'alunosAbaixoDaMedia' => count($alunosPorNota),
                     'alunosComFrequenciaInsuficiente' => count($alunosPorFreq),
                     'alunosPorNota' => $alunosPorNota,
                     'alunosPorFrequencia' => $alunosPorFreq,
+                ],
+                // Rankings Top 5 (pior/melhor desempenho) dos alunos com lançamento na etapa
+                'desempenho' => [
+                    'nota' => $this->montarRankingDesempenho($todosPorNota),
+                    'frequencia' => $this->montarRankingDesempenho($todosPorFreq),
                 ],
             ];
         })->values()->toArray();
@@ -1739,8 +2373,8 @@ class EspecialistaDashboardService
         return [
             'kpis' => [
                 'total_alunos' => $totalAlunos,
-                'media_geral' => $mediaGeral,
-                'frequencia_media' => "{$frequenciaMediaPercentual}%",
+                'media_geral' => $turmasComNota > 0 ? $mediaGeral : null,
+                'frequencia_media' => $frequenciaMediaPercentual !== null ? "{$frequenciaMediaPercentual}%" : null,
                 'noticias_publicadas' => $noticiasCount,
                 'total_turmas' => count($turmas),
             ],
@@ -1750,23 +2384,212 @@ class EspecialistaDashboardService
             ],
             'disciplinas_docente' => $disciplinasDocenteNomes,
             'disciplinas_detalhadas' => $disciplinasDetalhadas,
-            'ultimas_atualizacoes' => $ultimasAtualizacoes,
+            'ultimas_notificacoes' => $ultimasNotificacoes,
             'periodo_contexto' => [
-                'ano' => $periodoAtivo?->ano ?? (int) date('Y'),
-                'tipo_divisao' => $periodoAtivo?->tipo_divisao ?? 'trimestre',
+                'ano' => $periodoAtivo !== null ? $periodoAtivo->ano : (int) date('Y'),
+                'tipo_divisao' => $periodoAtivo !== null ? $periodoAtivo->tipo_divisao : 'trimestre',
                 'divisao_selecionada' => $divisaoEfetiva,
                 'pontos_divisao' => $pontosDivisao,
-                'data_inicio' => $periodoAtivo?->data_inicio ? \Carbon\Carbon::parse($periodoAtivo->data_inicio)->format('Y-m-d') : null,
-                'data_fim' => $periodoAtivo?->data_fim ? \Carbon\Carbon::parse($periodoAtivo->data_fim)->format('Y-m-d') : null,
+                'pontos_consolidados' => (float) $pontosConsolidados,
+                'data_inicio' => $periodoAtivo?->data_inicio ? Carbon::parse($periodoAtivo->data_inicio)->format('Y-m-d') : null,
+                'data_fim' => $periodoAtivo?->data_fim ? Carbon::parse($periodoAtivo->data_fim)->format('Y-m-d') : null,
                 'divisoes_disponiveis' => $periodoAtivo?->divisoes->map(fn ($div) => [
                     'id_divisao' => $div->id_divisao,
                     'nome' => $div->nome,
                     'pontos' => (float) $div->pontos,
                     'is_atual' => $div->isVigente(),
-                    'data_inicio' => $div->data_inicio ? \Carbon\Carbon::parse($div->data_inicio)->format('Y-m-d') : null,
-                    'data_fim' => $div->data_fim ? \Carbon\Carbon::parse($div->data_fim)->format('Y-m-d') : null,
+                    'data_inicio' => $div->data_inicio ? Carbon::parse($div->data_inicio)->format('Y-m-d') : null,
+                    'data_fim' => $div->data_fim ? Carbon::parse($div->data_fim)->format('Y-m-d') : null,
                 ])->values()->all() ?? [],
             ],
         ];
+    }
+
+    /**
+     * Monta os rankings de pior e melhor desempenho (Top N) a partir de itens com `valor` percentual.
+     * Desempata pelo nome para manter a ordem estável.
+     *
+     * @param  array<int, array<string, mixed>>  $itens
+     * @return array{piores: array<int, array<string, mixed>>, melhores: array<int, array<string, mixed>>}
+     */
+    private function montarRankingDesempenho(array $itens, int $limite = 5): array
+    {
+        $posicionar = fn (Collection $colecao) => $colecao
+            ->take($limite)
+            ->values()
+            ->map(fn (array $item, int $indice) => ['posicao' => $indice + 1] + $item)
+            ->all();
+
+        $colecao = collect($itens);
+
+        return [
+            'piores' => $posicionar($colecao->sortBy([['valor', 'asc'], ['nome', 'asc']])),
+            'melhores' => $posicionar($colecao->sortBy([['valor', 'desc'], ['nome', 'asc']])),
+        ];
+    }
+
+    /**
+     * Retorna o feed de notificações com paginação flexível (5, 25, 50) e filtros por remetente, destinatário e categoria.
+     *
+     * @param  User  $usuario  Usuário autenticado (docente ou especialista/admin)
+     * @param  int  $limite  Quantidade máxima (5, 25 ou 50)
+     * @param  array{destinatario?: ?string, remetente?: ?string, categoria?: ?string}  $filtros
+     * @return array<int, array<string, mixed>>
+     */
+    public function obterNotificacoesPaginadas(User $usuario, int $limite = 5, array $filtros = []): array
+    {
+        $isDocenteEstrito = $usuario->isProfessor() && ! $usuario->canManageAcademic();
+        $alunosIdsDocente = null;
+
+        if ($isDocenteEstrito) {
+            $periodoAtivo = PeriodoLetivo::where('status', 'ativo')->first() ?? PeriodoLetivo::latest('ano_letivo')->first();
+            $turmasIdsProf = $usuario->disciplinasLecionadas()
+                ->with('turmas')
+                ->get()
+                ->pluck('turmas')
+                ->flatten()
+                ->pluck('id_turma')
+                ->unique()
+                ->values()
+                ->all();
+
+            $alunosIdsDocente = Matricula::whereIn('turma_id', $turmasIdsProf)
+                ->where('status', 'ativa')
+                ->when($periodoAtivo, fn ($q) => $q->where('ano_letivo', $periodoAtivo->ano_letivo))
+                ->pluck('usuario_id')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        return $this->obterUltimasNotificacoes($alunosIdsDocente, $limite, $filtros);
+    }
+
+    /**
+     * Agrupa as cópias por destinatário para exibir cada notificação uma única vez, aplicando filtros e paginação sob demanda.
+     *
+     * @param  array<int, int>|null  $alunosIds  Quando informado, restringe aos destinatários indicados (escopo do professor).
+     * @param  int  $limite  Quantidade máxima de eventos (5, 25 ou 50)
+     * @param  array{destinatario?: ?string, remetente?: ?string, categoria?: ?string}  $filtros
+     * @return array<int, array<string, mixed>>
+     */
+    private function obterUltimasNotificacoes(?array $alunosIds = null, int $limite = 5, array $filtros = []): array
+    {
+        $autoresIds = User::query()
+            ->whereIn('role', [
+                UserRole::PROFESSOR->value,
+                UserRole::ESPECIALISTA->value,
+                UserRole::ADM->value,
+                'admin',
+                UserRole::BIBLIOTECARIA->value,
+                'bibliotecario',
+            ])
+            ->pluck('id');
+        $bibliotecariasIds = User::query()
+            ->whereIn('role', [UserRole::BIBLIOTECARIA->value, 'bibliotecario'])
+            ->pluck('id');
+
+        $isPgsql = DB::getDriverName() === 'pgsql';
+        $expressaoEventKey = $isPgsql ? "data->>'event_key'" : "json_extract(data, '\$.event_key')";
+        $expressaoMaxId = $isPgsql ? 'MAX(id::text)' : 'MAX(id)';
+
+        $query = DatabaseNotification::query()
+            ->where('type', NotificacaoPortal::class)
+            ->whereNotNull('data->event_key')
+            ->where(function ($query) use ($autoresIds, $bibliotecariasIds) {
+                $query->where(function ($query) use ($autoresIds) {
+                    $query->where('data->tipo', 'manual')
+                        ->whereIn('data->criador_id', $autoresIds);
+                })->orWhere(function ($query) use ($bibliotecariasIds) {
+                    $query->where('notifiable_type', User::class)
+                        ->whereIn('notifiable_id', $bibliotecariasIds);
+                });
+            })
+            ->when($alunosIds !== null, function ($query) use ($alunosIds) {
+                $query->where('notifiable_type', User::class)
+                    ->whereIn('notifiable_id', $alunosIds);
+            });
+
+        // 1. Filtro por destinatário (quem recebeu)
+        if (! empty($filtros['destinatario'])) {
+            $termoDest = trim($filtros['destinatario']);
+            $destinatariosIds = User::query()
+                ->where('name', 'like', "%{$termoDest}%")
+                ->orWhere('email', 'like', "%{$termoDest}%")
+                ->pluck('id');
+            $query->whereIn('notifiable_id', $destinatariosIds);
+        }
+
+        // 2. Filtro por remetente (quem enviou)
+        if (! empty($filtros['remetente'])) {
+            $termoRem = trim($filtros['remetente']);
+            $query->where(function ($q) use ($termoRem) {
+                $q->where('data->criador_nome', 'like', "%{$termoRem}%")
+                    ->orWhere('data->criador_id', $termoRem);
+            });
+        }
+
+        // 3. Filtro por categoria (tipo da notificação)
+        if (! empty($filtros['categoria']) && $filtros['categoria'] !== 'todos') {
+            $query->where('data->tipo', $filtros['categoria']);
+        }
+
+        $limiteEfetivo = in_array($limite, [5, 25, 50], true) ? $limite : 5;
+
+        $eventos = $query
+            ->selectRaw("{$expressaoMaxId} as id, MAX(created_at) as created_at, {$expressaoEventKey} as event_key")
+            ->groupByRaw($expressaoEventKey)
+            ->orderByRaw('MAX(created_at) DESC')
+            ->limit($limiteEfetivo)
+            ->get();
+
+        $notificacoes = DatabaseNotification::query()
+            ->whereIn('id', $eventos->pluck('id'))
+            ->get()
+            ->keyBy('id');
+
+        $destinatariosIds = $notificacoes->pluck('notifiable_id')->unique()->filter()->all();
+        $destinatarios = User::query()
+            ->whereIn('id', $destinatariosIds)
+            ->get()
+            ->keyBy('id');
+
+        $categoriaLabels = [
+            'manual' => 'Comunicação Escolar',
+            'biblioteca' => 'Biblioteca',
+            'aprovacao_login' => 'Acesso e Contas',
+            'sistema' => 'Aviso do Sistema',
+            'nota' => 'Desempenho de Notas',
+            'frequencia' => 'Frequência Escolar',
+        ];
+
+        return $eventos->map(function ($evento) use ($notificacoes, $destinatarios, $categoriaLabels) {
+            $notificacao = $notificacoes->get($evento->id);
+            $dados = $notificacao?->data ?? [];
+            $titulo = $dados['titulo'] ?? 'Notificação escolar';
+            $criador = $dados['criador_nome'] ?? 'Sistema';
+            $tipo = $dados['tipo'] ?? 'manual';
+            $destinatario = $destinatarios->get($notificacao?->notifiable_id);
+            $destinatarioNome = $destinatario?->name ?? 'Estudante';
+
+            return [
+                'id' => (string) $evento->event_key,
+                'tipo' => 'notificacao',
+                'categoria' => $tipo,
+                'categoria_rotulo' => $categoriaLabels[$tipo] ?? 'Geral',
+                'texto' => "{$criador}: {$titulo}",
+                'titulo' => $titulo,
+                'assunto' => $dados['assunto'] ?? '',
+                'criador_nome' => $criador,
+                'criador_id' => $dados['criador_id'] ?? null,
+                'destinatario_nome' => $destinatarioNome,
+                'destinatario_id' => $notificacao?->notifiable_id,
+                'tempoAtras' => $notificacao?->created_at
+                    ? $notificacao->created_at->locale('pt_BR')->diffForHumans()
+                    : 'recentemente',
+                'data_criacao' => $notificacao?->created_at?->toIso8601String(),
+            ];
+        })->values()->all();
     }
 }

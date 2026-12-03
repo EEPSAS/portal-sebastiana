@@ -10,7 +10,7 @@
  *    para assegurar que apenas usuários logados com perfis autorizados acessem páginas específicas.
  */
 
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import PortalLayout from "./layouts/Portal/PortalLayout";
 import DashboardLayout from "./layouts/Dashboard/DashboardLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -20,10 +20,10 @@ import ScrollToTop from "./components/ScrollToTop";
 import PublicHome from "./pages/Portal/Home";
 import NoticiaPage from "./pages/Portal/Noticia";
 import Login from "./pages/Portal/Login";
-import NotFound from "./pages/NotFound";
+import WikiPublica from "./pages/Portal/WikiPublica";
 
 // Páginas da Área Logada (Dashboard)
-import DashboardIndexRedirect from "./components/Dashboard/DashboardIndexRedirect";
+import DashboardIndexRedirect from "./components/Dashboard/common/DashboardIndexRedirect";
 import GeralPage from "./pages/Dashboard/Geral";
 import BoletimPage from "./pages/Dashboard/Boletim";
 import BibliotecaPage from "./pages/Dashboard/Biblioteca";
@@ -39,6 +39,8 @@ import ConfiguracaoDonaNana from "./pages/Dashboard/ConfiguracaoDonaNana";
 import UsuariosPage from "./pages/Dashboard/Usuarios";
 import DisciplinasPage from "./pages/Dashboard/Disciplinas";
 import PeriodoLetivoPage from "./pages/Dashboard/PeriodoLetivo";
+import CiclosPage from "./pages/Dashboard/Ciclos";
+import WikiDashboardPage from "./pages/Dashboard/Wiki";
 
 const App = () => {
   return (
@@ -55,6 +57,7 @@ const App = () => {
           <Route path="noticias/:id" element={<NoticiaPage />} />
           <Route path="noticia/:id" element={<NoticiaPage />} />
           <Route path="login" element={<Login />} />
+          <Route path="wiki" element={<WikiPublica />} />
         </Route>
 
         {/* ======================================================== */}
@@ -75,6 +78,7 @@ const App = () => {
             <Route path="agenda" element={<AgendaPage />} />
             <Route path="configuracoes" element={<ConfiguracoesPage />} />
             <Route path="dona-nana" element={<DonaNanaPage />} />
+            <Route path="wiki" element={<WikiDashboardPage />} />
 
             {/* Rota restrita: Boletim (alunos e administradores) */}
             <Route element={<ProtectedRoute allowedRoles={["aluno", "adm", "padrao"]} />}>
@@ -96,14 +100,20 @@ const App = () => {
               <Route path="periodos-letivos" element={<PeriodoLetivoPage />} />
             </Route>
 
+            {/* Rota restrita: Gestão de Ciclos e Turnos (especialistas e administradores) */}
+            <Route element={<ProtectedRoute allowedRoles={["especialista", "adm"]} />}>
+              <Route path="ciclos" element={<CiclosPage />} />
+            </Route>
+
             {/* Rota restrita: Disciplinas por Ciclos (alunos, professores, especialistas e administradores) */}
             <Route element={<ProtectedRoute allowedRoles={["aluno", "professor", "especialista", "adm", "padrao"]} />}>
               <Route path="disciplinas" element={<DisciplinasPage />} />
             </Route>
 
-            {/* Rota restrita: Controle de Usuários (exclusivo do Administrador) */}
+            {/* Rota restrita: Controle de Usuários e Tokens Sanctum (exclusivo do Administrador) */}
             <Route element={<ProtectedRoute allowedRoles={["adm"]} />}>
               <Route path="usuarios" element={<UsuariosPage />} />
+              <Route path="tokens" element={<UsuariosPage defaultTab="tokens" />} />
             </Route>
 
             {/* Rota restrita: Gestão de Notícias (especialistas e administradores) */}
@@ -119,9 +129,9 @@ const App = () => {
         </Route>
 
         {/* ======================================================== */}
-        {/* 3. Rota de Fallback (Página 404)                          */}
+        {/* 3. Rota de Fallback: Qualquer rota desconhecida ou inválida redireciona para o Portal Público */}
         {/* ======================================================== */}
-        <Route path="*" element={<NotFound />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

@@ -109,6 +109,15 @@ export const NAV_STRUCTURE = [
         descricao:
           "Configuração do ano letivo, ciclos de divisão (bimestres/trimestres), pontuações e marcos escolares.",
       },
+      {
+        id: "ciclos",
+        label: "Ciclos e Turnos",
+        path: "/dashboard/ciclos",
+        icon: "bi-arrow-repeat",
+        roles: ["especialista", "adm"],
+        descricao:
+          "Configuração integrada de Ciclos Curriculares e Turnos Escolares da instituição.",
+      },
     ],
   },
   {
@@ -322,6 +331,25 @@ export const NAV_STRUCTURE = [
       "Patrona da escola e mentora pedagógica virtual — sempre com orientações e apoio afetuoso.",
   },
   {
+    id: "wiki",
+    type: "item",
+    footerOnly: true,
+    label: "Ajuda",
+    path: "/dashboard/wiki",
+    icon: "bi-question-circle-fill",
+    roles: [
+      "aluno",
+      "professor",
+      "bibliotecaria",
+      "bibliotecario",
+      "especialista",
+      "adm",
+      "padrao",
+    ],
+    descricao:
+      "Consulte manuais, guias passo a passo de cada módulo e a história da EEPSAS.",
+  },
+  {
     id: "configuracoes",
     type: "item",
     footerOnly: true,
@@ -412,6 +440,19 @@ export const obterContextoModulo = (pathname, search = "", role = "aluno") => {
       abaAtivaId: "dona-nana",
       pertenceAGrupo: false,
       rotaVoltar: "/dashboard/dona-nana",
+    };
+  }
+
+  if (pathname === "/dashboard/tokens") {
+    return {
+      moduloId: "usuarios",
+      titulo: "Sessões Conectadas e Tokens Sanctum",
+      subtitulo:
+        "Auditoria de existência, origem de login, validade de 6 horas e revogação manual de tokens (limpeza automática a cada 8h).",
+      icone: "bi-key-fill",
+      abas: [],
+      abaAtivaId: "usuarios",
+      pertenceAGrupo: false,
     };
   }
 

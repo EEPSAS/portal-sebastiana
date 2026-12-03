@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
 use App\Http\Requests\AlterarPapelRequest;
+use App\Http\Requests\AtribuirPermissoesUsuarioRequest;
 use App\Http\Requests\ConfirmarAlunoVinculoRequest;
 use App\Http\Requests\DesvincularUsuarioRequest;
 use App\Http\Requests\StoreUsuarioRequest;
@@ -17,8 +18,10 @@ use App\Models\Turma;
 use App\Models\TurmaDisciplina;
 use App\Models\User;
 use App\Services\NotificacaoService;
+use App\Services\RegistroAcaoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
@@ -29,7 +32,7 @@ class UsuarioController extends Controller
 {
     /**
      * Lista usuários cadastrados com suporte a busca por nome e filtro por Role.
-     * Carregamento padrão limitado aos 15 últimos usuários cadastrados (Itens 1.3.1 a 1.3.4).
+     * Exibe todos os usuários cadastrados (mesmo sem pendências, com pendências ou aguardando aprovação).
      *
      * @return JsonResponse Coleção de usuários formatada pelo UsuarioResource
      */
@@ -37,9 +40,8 @@ class UsuarioController extends Controller
     {
         Gate::authorize('gerenciar_usuarios');
 
-        // Ordena pelos últimos usuários cadastrados para exibir os 15 mais recentes por padrão
-        $query = User::with(['roleModel', 'autorizadoPor', 'vinculos.autorizadoPor'])
-            ->where('status_confirmacao', '!=', 'inativo')
+        // Ordena pelos últimos usuários cadastrados para exibir os mais recentes por padrão
+        $query = User::with(['roleModel', 'autorizadoPor', 'vinculos.autorizadoPor', 'registrosAcoes'])
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
@@ -54,11 +56,36 @@ class UsuarioController extends Controller
         }
 
         if ($request->filled('role')) {
-            $roleSlug = $request->string('role')->toString();
-            $query->where(function ($q) use ($roleSlug) {
-                $q->whereHas('roleModel', fn ($r) => $r->where('slug', $roleSlug))
-                    ->orWhere('role', $roleSlug);
+            $roleSlug = mb_strtolower(trim($request->string('role')->toString()));
+            $slugsBusca = match ($roleSlug) {
+                UserRole::ADM->value, 'admin', 'administrador' => [UserRole::ADM->value, 'admin'],
+                UserRole::BIBLIOTECARIA->value, 'bibliotecario' => [UserRole::BIBLIOTECARIA->value, 'bibliotecario'],
+                default => [$roleSlug],
+            };
+
+            $query->where(function ($q) use ($slugsBusca) {
+                $q->whereHas('roleModel', fn ($r) => $r->whereIn('slug', $slugsBusca))
+                    ->orWhereIn('role', $slugsBusca);
             });
+        }
+
+        if ($request->filled('status')) {
+            $status = $request->string('status')->toString();
+            if ($status === 'pendente') {
+                $query->where('status_confirmacao', 'pendente');
+            } elseif ($status === 'confirmado') {
+                $query->where(function ($q) {
+                    $q->where('status_confirmacao', 'confirmado')
+                        ->orWhereNull('status_confirmacao');
+                });
+            } elseif ($status === 'inativo') {
+                $query->where(function ($q) {
+                    $q->where('status_confirmacao', 'inativo')
+                        ->orWhere('ativo', false);
+                });
+            } else {
+                $query->where('status_confirmacao', $status);
+            }
         }
 
         if ($request->has('ativo')) {
@@ -79,24 +106,82 @@ class UsuarioController extends Controller
     {
         $dados = $request->validated();
 
-        $roleModel = null;
-        if (! empty($dados['role_id'])) {
-            $roleModel = Role::find($dados['role_id']);
-        } elseif (! empty($dados['role'])) {
-            $roleModel = Role::where('slug', $dados['role'])->first();
+        // Normaliza o papel selecionado para o Enum oficial UserRole e sincroniza o role_id correspondente
+        $papelResolvido = $this->resolverPapelUsuario(
+            isset($dados['role']) ? (string) $dados['role'] : null,
+            isset($dados['role_id']) ? (int) $dados['role_id'] : null
+        );
+        $dados['role'] = $papelResolvido['role'];
+        $dados['role_id'] = $papelResolvido['role_id'];
+
+        // Caso um administrador seja cadastrado sem preencher o campo de e-mail, utiliza o nome/identificador informado
+        if (empty($dados['email'])) {
+            $dados['email'] = mb_strtolower(trim((string) $dados['name']));
         }
 
-        if ($roleModel) {
-            $dados['role_id'] = $roleModel->id;
-            $dados['role'] = $roleModel->slug;
-        } else {
-            $dados['role'] = UserRole::ALUNO;
-        }
+        $turmaId = $dados['turma_id'] ?? null;
+        unset($dados['turma_id']);
 
+        $statusConfirmacao = $dados['status_confirmacao'] ?? 'confirmado';
+        $dados['status_confirmacao'] = $statusConfirmacao;
         $dados['ativo'] = $dados['ativo'] ?? true;
+        $dados['autorizado_por_id'] = $request->user()->id;
+
+        if ($statusConfirmacao === 'confirmado') {
+            $dados['confirmado_em'] = now();
+        }
 
         $usuario = User::create($dados);
-        $usuario->load('roleModel.permissions');
+
+        $rawRole = $usuario->getAttribute('role');
+        $roleTexto = $rawRole instanceof UserRole ? $rawRole->value : (string) $rawRole;
+        $executor = $request->user();
+        $executorUser = $executor instanceof User ? $executor : null;
+
+        // Registra a criação administrativa do usuário em sua trilha de ações
+        $usuario->registrarAcao(
+            'usuario_criado',
+            "Cadastrou o usuário {$usuario->name} com perfil {$roleTexto}",
+            $executorUser
+        );
+
+        // Se for aluno e possuir turma informada, matricula o aluno e vincula
+        if ($usuario->isAluno() && ! empty($turmaId)) {
+            $turma = Turma::find((int) $turmaId);
+            if ($turma) {
+                $matricula = Matricula::create([
+                    'usuario_id' => $usuario->id,
+                    'turma_id' => $turma->id_turma,
+                    'data_matricula' => now()->toDateString(),
+                    'status_matricula' => 'Ativo',
+                ]);
+
+                $usuario->registrarVinculoEscolar(
+                    $request->user()->id,
+                    "Cadastrado diretamente pelo Administrador e vinculado à turma {$turma->nome_identificador}."
+                );
+
+                // Propaga o registro de matrícula para a turma e para a matrícula recém-criada
+                app(RegistroAcaoService::class)->registrarPropagado(
+                    [$turma, $matricula],
+                    'matricula_realizada',
+                    "Matriculou o(a) estudante {$usuario->name} na turma {$turma->nome_identificador}",
+                    $executorUser
+                );
+            }
+        } elseif ($statusConfirmacao === 'confirmado') {
+            $usuario->registrarVinculoEscolar(
+                $request->user()->id,
+                'Cadastrado diretamente pelo Administrador no Controle de Usuários.'
+            );
+        }
+
+        // Sincroniza data de nascimento com a agenda pessoal se fornecida
+        if (! empty($dados['data_nascimento'])) {
+            $usuario->syncEventoAniversario($dados['data_nascimento']);
+        }
+
+        $usuario->load(['roleModel.permissions', 'autorizadoPor', 'vinculos.autorizadoPor', 'registrosAcoes']);
 
         return response()->json(new UsuarioResource($usuario), 201);
     }
@@ -108,7 +193,7 @@ class UsuarioController extends Controller
     {
         Gate::authorize('gerenciar_usuarios');
 
-        $usuario->load(['roleModel.permissions', 'directPermissions']);
+        $usuario->load(['roleModel.permissions', 'directPermissions', 'registrosAcoes']);
 
         return response()->json(new UsuarioResource($usuario), 200);
     }
@@ -120,6 +205,11 @@ class UsuarioController extends Controller
     {
         $dados = $request->validated();
         $isAdm = $request->user()->hasPermissionTo('gerenciar_usuarios') || $request->user()->isAdm();
+
+        // Se turma_id foi informada
+        $turmaId = $dados['turma_id'] ?? null;
+        $turmaFornecida = array_key_exists('turma_id', $dados);
+        unset($dados['turma_id']);
 
         // Remove campo de senha se não tiver sido fornecida
         if (empty($dados['password'])) {
@@ -137,22 +227,65 @@ class UsuarioController extends Controller
 
         // Se o usuário não for administrador, impede alteração indevida de papel, status e e-mail
         if (! $isAdm) {
-            unset($dados['role_id'], $dados['role'], $dados['ativo'], $dados['email'], $dados['comentario_admin']);
+            unset($dados['role_id'], $dados['role'], $dados['ativo'], $dados['email'], $dados['comentario_admin'], $dados['status_confirmacao']);
         } else {
-            if (! empty($dados['role_id'])) {
-                $roleModel = Role::find($dados['role_id']);
-                if ($roleModel) {
-                    $dados['role'] = $roleModel->slug;
-                }
-            } elseif (! empty($dados['role'])) {
-                $roleModel = Role::where('slug', $dados['role'])->first();
-                if ($roleModel) {
-                    $dados['role_id'] = $roleModel->id;
-                }
+            // Garante sincronia entre a coluna enum 'role' e a FK 'role_id' na edição administrativa
+            if (! empty($dados['role_id']) || ! empty($dados['role'])) {
+                $papelResolvido = $this->resolverPapelUsuario(
+                    isset($dados['role']) ? (string) $dados['role'] : null,
+                    isset($dados['role_id']) ? (int) $dados['role_id'] : null
+                );
+                $dados['role'] = $papelResolvido['role'];
+                $dados['role_id'] = $papelResolvido['role_id'];
+            }
+
+            if (! empty($dados['status_confirmacao']) && $dados['status_confirmacao'] === 'confirmado' && empty($usuario->confirmado_em)) {
+                $dados['confirmado_em'] = now();
+                $dados['autorizado_por_id'] = $request->user()->id;
+            }
+
+            // Se o e-mail foi enviado vazio para um administrador na edição, preserva o identificador existente ou usa o nome
+            if (array_key_exists('email', $dados) && empty($dados['email'])) {
+                $dados['email'] = $usuario->email ?: mb_strtolower(trim((string) ($dados['name'] ?? $usuario->name)));
             }
         }
 
         $usuario->update($dados);
+
+        // Se for aluno (ou papel alterado para aluno) e turma_id foi informada no payload
+        if ($isAdm && $turmaFornecida && ($usuario->isAluno() || ($dados['role'] ?? null) === UserRole::ALUNO->value)) {
+            if (! empty($turmaId)) {
+                $turma = Turma::find($turmaId);
+                if ($turma) {
+                    // Desativa matrículas ativas em outras turmas
+                    $usuario->matriculas()
+                        ->where('status_matricula', 'Ativo')
+                        ->where('turma_id', '!=', $turma->id_turma)
+                        ->update(['status_matricula' => 'Inativo']);
+
+                    // Ativa ou cria a matrícula na turma escolhida
+                    $matriculaExistente = Matricula::where('usuario_id', $usuario->id)
+                        ->where('turma_id', $turma->id_turma)
+                        ->first();
+
+                    if ($matriculaExistente) {
+                        $matriculaExistente->update(['status_matricula' => 'Ativo']);
+                    } else {
+                        Matricula::create([
+                            'usuario_id' => $usuario->id,
+                            'turma_id' => $turma->id_turma,
+                            'data_matricula' => now()->toDateString(),
+                            'status_matricula' => 'Ativo',
+                        ]);
+                    }
+                }
+            } else {
+                // Se enviou turma_id nulo/vazio, desativa qualquer matrícula ativa
+                $usuario->matriculas()
+                    ->where('status_matricula', 'Ativo')
+                    ->update(['status_matricula' => 'Inativo']);
+            }
+        }
 
         // Se o administrador preencheu uma mensagem de notificação no modal de edição, dispara-a imediatamente
         if ($isAdm && $mensagemNotificacao !== '') {
@@ -173,7 +306,17 @@ class UsuarioController extends Controller
             $usuario->syncEventoAniversario();
         }
 
-        $usuario->load(['roleModel.permissions', 'autorizadoPor', 'vinculos.autorizadoPor']);
+        if ($isAdm) {
+            $executor = $request->user();
+            // Registra atualização administrativa cadastral ou de vínculo na trilha do usuário
+            $usuario->registrarAcao(
+                'usuario_atualizado',
+                "Atualizou o cadastro/acesso do usuário {$usuario->name}",
+                $executor instanceof User ? $executor : null
+            );
+        }
+
+        $usuario->load(['roleModel.permissions', 'autorizadoPor', 'vinculos.autorizadoPor', 'turmas', 'registrosAcoes']);
 
         return response()->json(new UsuarioResource($usuario), 200);
     }
@@ -246,6 +389,14 @@ class UsuarioController extends Controller
             $usuario->tokens()->delete();
         }
 
+        $executor = $request->user();
+        $usuario->registrarAcao(
+            'usuario_bloqueio_alterado',
+            ($novoStatus ? 'Desbloqueou' : 'Bloqueou')." o acesso de {$usuario->name}",
+            $executor instanceof User ? $executor : null
+        );
+        $usuario->load('registrosAcoes');
+
         return response()->json([
             'message' => $novoStatus ? 'Usuário desbloqueado com sucesso.' : 'Usuário bloqueado com sucesso.',
             'usuario' => new UsuarioResource($usuario),
@@ -260,16 +411,22 @@ class UsuarioController extends Controller
         Gate::authorize('gerenciar_papeis_permissoes');
 
         $validated = $request->validated();
-        $roleValue = $validated['role'];
-
-        $roleModel = Role::where('slug', $roleValue)->first();
+        $papelResolvido = $this->resolverPapelUsuario((string) $validated['role']);
+        $roleValue = $papelResolvido['role'];
 
         $usuario->update([
-            'role_id' => $roleModel?->id,
+            'role_id' => $papelResolvido['role_id'],
             'role' => $roleValue,
         ]);
 
-        $usuario->load('roleModel.permissions');
+        $executor = $request->user();
+        $usuario->registrarAcao(
+            'papel_alterado',
+            "Alterou o papel institucional de {$usuario->name} para {$roleValue}",
+            $executor instanceof User ? $executor : null
+        );
+
+        $usuario->load(['roleModel.permissions', 'registrosAcoes']);
 
         return response()->json([
             'message' => "Papel do usuário alterado com sucesso para {$roleValue}.",
@@ -278,9 +435,8 @@ class UsuarioController extends Controller
     }
 
     /**
-     * Inativa o usuário e encerra seu vínculo atual com a escola sem exclusão em cascata (Itens 1.3.6 e 1.3.7).
-     * Força o logoff revogando tokens Sanctum. Caso o usuário faça login novamente no futuro,
-     * o cadastro é reaproveitado e encaminhado para a tela de aprovação de login.
+     * Inativa o usuário ou exclui-o totalmente do banco de dados (quando permanente=true).
+     * Suporta confirmação de nome em duas etapas (estilo GitHub).
      */
     public function destroy(DesvincularUsuarioRequest $request, User $usuario): JsonResponse
     {
@@ -302,6 +458,41 @@ class UsuarioController extends Controller
                     'message' => 'O nome digitado não corresponde exatamente ao nome completo do usuário.',
                 ], 422);
             }
+        }
+
+        $nomeUsuario = $usuario->name;
+
+        // Se o flag permanente foi enviado como true, executa a exclusão física definitiva no banco de dados
+        if ($request->boolean('permanente')) {
+            DB::transaction(function () use ($usuario) {
+                // 1. Revoga todos os tokens ativos
+                $usuario->tokens()->delete();
+
+                // 2. Remove alocações em horários de aulas (evita restrictOnDelete)
+                DB::table('horario_aulas')->where('professor_id', $usuario->id)->delete();
+
+                // 3. Libera referências docentes em turma_disciplinas
+                TurmaDisciplina::where('professor_id', $usuario->id)->update(['professor_id' => null]);
+
+                // 4. Limpa notificações vinculadas
+                DB::table('notifications')
+                    ->where('notifiable_type', User::class)
+                    ->where('notifiable_id', $usuario->id)
+                    ->delete();
+
+                // 5. Se o usuário tiver avatar salvo localmente, exclui o arquivo físico
+                if (! empty($usuario->avatar) && ! str_starts_with($usuario->avatar, 'http') && Storage::disk('public')->exists($usuario->avatar)) {
+                    Storage::disk('public')->delete($usuario->avatar);
+                }
+
+                // 6. Exclui definitivamente o usuário (cascata nas tabelas com FK on delete cascade)
+                $usuario->delete();
+            });
+
+            return response()->json([
+                'message' => "Usuário \"{$nomeUsuario}\" foi excluído definitivamente do banco de dados com sucesso.",
+                'excluido_permanente' => true,
+            ], 200);
         }
 
         // 1. Força o logoff imediato do usuário revogando todos os tokens ativos
@@ -329,8 +520,16 @@ class UsuarioController extends Controller
             'status_confirmacao' => 'inativo',
         ]);
 
+        $executor = $request->user();
+        $usuario->registrarAcao(
+            'vinculo_encerrado',
+            "Desabilitou o acesso e encerrou o vínculo vigente de {$nomeUsuario}",
+            $executor instanceof User ? $executor : null
+        );
+
         return response()->json([
-            'message' => "Vínculo do usuário {$usuario->name} encerrado com sucesso. O histórico acadêmico foi preservado.",
+            'message' => "Vínculo do usuário {$nomeUsuario} encerrado com sucesso. O histórico acadêmico foi preservado.",
+            'excluido_permanente' => false,
         ], 200);
     }
 
@@ -375,7 +574,7 @@ class UsuarioController extends Controller
             ], 422);
         }
 
-        $turma = Turma::findOrFail($request->validated('turma_id'));
+        $turma = Turma::findOrFail((int) $request->validated('turma_id'));
 
         // Inativa eventuais matrículas anteriores e ativa a matrícula na turma escolhida
         Matricula::where('usuario_id', $usuario->id)
@@ -383,7 +582,7 @@ class UsuarioController extends Controller
             ->where('status_matricula', 'Ativo')
             ->update(['status_matricula' => 'Transferido']);
 
-        Matricula::updateOrCreate(
+        $matricula = Matricula::updateOrCreate(
             [
                 'usuario_id' => $usuario->id,
                 'turma_id' => $turma->id_turma,
@@ -400,7 +599,16 @@ class UsuarioController extends Controller
             "Aprovado e vinculado à turma {$turma->nome_identificador}"
         );
 
-        $usuario->load(['turmas', 'autorizadoPor', 'vinculos.autorizadoPor']);
+        $executor = $request->user();
+        // Propaga a aprovação e matrícula para aluno, registro de matrícula e turma
+        app(RegistroAcaoService::class)->registrarPropagado(
+            [$usuario, $matricula, $turma],
+            'aluno_aprovado',
+            "Aprovou o acesso do(a) estudante {$usuario->name} e matriculou na turma {$turma->nome_identificador}",
+            $executor instanceof User ? $executor : null
+        );
+
+        $usuario->load(['turmas', 'autorizadoPor', 'vinculos.autorizadoPor', 'registrosAcoes']);
 
         return response()->json([
             'message' => "Aluno(a) {$usuario->name} aprovado(a) e vinculado(a) à turma {$turma->nome_identificador} com sucesso!",
@@ -435,15 +643,12 @@ class UsuarioController extends Controller
     /**
      * Atribui ou revoga permissões específicas diretamente ao usuário.
      */
-    public function atribuirPermissoes(Request $request, User $usuario): JsonResponse
+    public function atribuirPermissoes(AtribuirPermissoesUsuarioRequest $request, User $usuario): JsonResponse
     {
         Gate::authorize('gerenciar_papeis_permissoes');
 
-        $validated = $request->validate([
-            'permissoes' => ['required', 'array'],
-            'permissoes.*.permission' => ['required', 'string', 'exists:permissions,slug'],
-            'permissoes.*.concedida' => ['required', 'boolean'],
-        ]);
+        // Extrai o array de permissões validado pela Form Request
+        $validated = $request->validated();
 
         foreach ($validated['permissoes'] as $item) {
             $permission = Permission::where('slug', $item['permission'])->first();
@@ -454,11 +659,57 @@ class UsuarioController extends Controller
             }
         }
 
-        $usuario->load(['roleModel.permissions', 'directPermissions']);
+        $executor = $request->user();
+        $usuario->registrarAcao(
+            'permissoes_atualizadas',
+            "Atualizou permissões diretas do usuário {$usuario->name}",
+            $executor instanceof User ? $executor : null
+        );
+
+        $usuario->load(['roleModel.permissions', 'directPermissions', 'registrosAcoes']);
 
         return response()->json([
             'message' => 'Permissões do usuário atualizadas com sucesso.',
             'usuario' => new UsuarioResource($usuario),
         ], 200);
+    }
+
+    /**
+     * Normaliza o papel institucional para um valor válido do Enum UserRole
+     * e localiza o registro relacional na tabela roles (compatibilizando 'adm' e 'admin').
+     *
+     * @return array{role: string, role_id: int|null}
+     */
+    private function resolverPapelUsuario(?string $roleSlug = null, ?int $roleId = null): array
+    {
+        $roleModel = ! empty($roleId) ? Role::find($roleId) : null;
+
+        // Prioriza o slug enviado no formulário; se ausente, extrai do Role relacional
+        $slugBruto = ! empty($roleSlug)
+            ? mb_strtolower(trim($roleSlug))
+            : ($roleModel ? mb_strtolower(trim((string) $roleModel->slug)) : '');
+
+        // Converte aliases legados para o valor oficial do Enum UserRole
+        $roleEnum = UserRole::tryFrom($slugBruto);
+        $slugNormalizado = match ($slugBruto) {
+            'admin', 'administrador' => UserRole::ADM->value,
+            'bibliotecario' => UserRole::BIBLIOTECARIA->value,
+            'padrao', '' => UserRole::ALUNO->value,
+            default => $roleEnum instanceof UserRole ? $roleEnum->value : UserRole::ALUNO->value,
+        };
+
+        $slugsBusca = $slugNormalizado === UserRole::ADM->value
+            ? [UserRole::ADM->value, 'admin']
+            : [$slugNormalizado];
+
+        // Garante que o Role relacional encontrado corresponde exatamente ao papel normalizado
+        if (! $roleModel || ! in_array(mb_strtolower(trim((string) $roleModel->slug)), $slugsBusca, true)) {
+            $roleModel = Role::whereIn('slug', $slugsBusca)->first();
+        }
+
+        return [
+            'role' => $slugNormalizado,
+            'role_id' => $roleModel?->id,
+        ];
     }
 }

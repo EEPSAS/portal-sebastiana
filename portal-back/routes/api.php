@@ -4,6 +4,7 @@ use App\Http\Controllers\AlunoDashboardController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BibliotecaController;
 use App\Http\Controllers\CicloController;
+use App\Http\Controllers\DashboardAdminController;
 use App\Http\Controllers\DashboardGeralController;
 use App\Http\Controllers\DisciplinaController;
 use App\Http\Controllers\DonaNanaController;
@@ -21,8 +22,9 @@ use App\Http\Controllers\NotificacaoController;
 use App\Http\Controllers\PeriodoLetivoController;
 use App\Http\Controllers\PlanoEstudoController;
 use App\Http\Controllers\ProfessorController;
-use App\Http\Controllers\RadioatividadeController;
+use App\Http\Controllers\TokenSessaoController;
 use App\Http\Controllers\TurmaController;
+use App\Http\Controllers\TurnoController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Resources\UsuarioResource;
 use Illuminate\Http\Request;
@@ -80,7 +82,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/notificacoes/{notificacao}/lida', [NotificacaoController::class, 'marcarLida']);
 
     Route::apiResource('noticias', NoticiaController::class)->except(['index', 'show']);
-    Route::apiResource('radioatividades', RadioatividadeController::class);
     Route::get('/biblioteca', [BibliotecaController::class, 'show'])->name('biblioteca.show');
     Route::put('/biblioteca', [BibliotecaController::class, 'update'])->middleware('throttle:60,1')->name('biblioteca.update');
 
@@ -88,8 +89,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/eventos/em-massa', [EventoController::class, 'storeEmMassa']);
     Route::apiResource('eventos', EventoController::class)->except(['index']);
 
+    // Turnos de Funcionamento e Módulos Escolares
+    Route::get('/turnos', [TurnoController::class, 'index']);
+    Route::get('/turnos/{turno}', [TurnoController::class, 'show']);
+    Route::put('/turnos/{turno}', [TurnoController::class, 'update']);
+    Route::patch('/turnos/{turno}/toggle', [TurnoController::class, 'toggle']);
+
     // Horários escolares: leitura por perfil, gestão restrita a Especialista e Adm.
     Route::get('/horarios', [HorarioController::class, 'index']);
+    Route::post('/horarios/gerar-todas', [HorarioController::class, 'gerarTodas']);
+    Route::post('/horarios/gerar-turno', [HorarioController::class, 'gerarPorTurno']);
     Route::post('/turmas/{turma}/horario/gerar', [HorarioController::class, 'gerar']);
     Route::patch('/horarios/{horario}/aulas/{aula}', [HorarioController::class, 'moverAula']);
 
@@ -116,6 +125,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Dashboard Geral Consolidado (Visão Docente e Especialista)
     Route::get('/dashboard/geral', [DashboardGeralController::class, 'geral']);
+    Route::get('/dashboard/notificacoes', [DashboardGeralController::class, 'notificacoes']);
+    Route::get('/dashboard/admin', [DashboardAdminController::class, 'geral']);
 
     // Dashboard do Especialista (Inteligência Acadêmica e Gestão Pedagógica)
     Route::post('/turmas/{turma_id}/importar-relatorio', [EspecialistaDashboardController::class, 'importarRelatorio']);
@@ -132,6 +143,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/alunos/{aluno_id}/turmas/{turma_id}/disciplinas/{disciplina_id}/desempenho', [AlunoDashboardController::class, 'desempenhoDisciplina']);
 
     // Módulo Acadêmico: Ciclos Escolares e Disciplinas (Diretriz 3)
+    Route::post('/ciclos/{ciclo}/disciplinas', [CicloController::class, 'vincularDisciplina']);
+    Route::delete('/ciclos/{ciclo}/disciplinas/{disciplina}', [CicloController::class, 'desvincularDisciplina']);
     Route::apiResource('ciclos', CicloController::class)->except(['show']);
     Route::post('/disciplinas/{disciplina}/vincular-professor', [DisciplinaController::class, 'vincularProfessor']);
     Route::apiResource('disciplinas', DisciplinaController::class);
@@ -152,9 +165,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/alunos/{usuario}/turmas', [MatriculaController::class, 'listarTurmasDoAluno']);
     Route::get('/me/turmas', [MatriculaController::class, 'minhasTurmas']);
 
-    // Módulo Acadêmico: Consultas de Frequência e Notas (Geradas via CSV)
+    // O CSV continua sendo o fluxo oficial; lançamentos manuais são uma redundância para Especialista/Adm.
     Route::get('/frequencias/relatorio-faltas', [FrequenciaController::class, 'gerarRelatorioFaltas']);
     Route::get('/frequencias/minha-frequencia', [FrequenciaController::class, 'consultarFrequenciaPropria']);
+    Route::post('/frequencias', [FrequenciaController::class, 'registrarManual']);
+    Route::post('/notas', [NotaController::class, 'lancarNotaOficial']);
     Route::get('/notas/media-periodo', [NotaController::class, 'calcularMediaPeriodo']);
     Route::get('/notas/boletim/{usuario}', [NotaController::class, 'gerarBoletim']);
     Route::get('/notas/meu-boletim', [NotaController::class, 'consultarNotaPropria']);
@@ -169,7 +184,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Empréstimos de Livros
     Route::get('/emprestimos/meus-emprestimos', [EmprestimoController::class, 'meusEmprestimos']);
     Route::post('/emprestimos/solicitar', [EmprestimoController::class, 'solicitar']);
-    Route::patch('/emprestimos/{emprestimo}/aprovar', [EmprestimoController::class, 'aprovar']);
+    // Rota oficial de entrega física do exemplar (mantém /aprovar como alias de retrocompatibilidade)
+    Route::patch('/emprestimos/{emprestimo}/entregar', [EmprestimoController::class, 'entregar']);
+    Route::patch('/emprestimos/{emprestimo}/aprovar', [EmprestimoController::class, 'entregar']);
+    Route::patch('/emprestimos/{emprestimo}/cancelar', [EmprestimoController::class, 'cancelarSolicitacao']);
     Route::patch('/emprestimos/{emprestimo}/renovar', [EmprestimoController::class, 'renovar']);
     Route::patch('/emprestimos/{emprestimo}/devolver', [EmprestimoController::class, 'registrarDevolucao']);
     Route::patch('/emprestimos/{emprestimo}/status', [EmprestimoController::class, 'atualizarStatus']);
@@ -198,7 +216,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/usuarios/{usuario}/bloquear', [UsuarioController::class, 'bloquear']);
     Route::patch('/usuarios/{usuario}/papel', [UsuarioController::class, 'alterarPapel']);
     Route::post('/usuarios/{usuario}/permissoes', [UsuarioController::class, 'atribuirPermissoes']);
+    Route::delete('/usuarios/{usuario}/tokens', [TokenSessaoController::class, 'revogarDoUsuario']);
     Route::apiResource('usuarios', UsuarioController::class);
+
+    // Gestão de Sessões Conectadas e Tokens Sanctum (Administrador)
+    Route::get('/tokens', [TokenSessaoController::class, 'index']);
+    Route::delete('/tokens/expirados', [TokenSessaoController::class, 'limparExpirados']);
+    Route::delete('/tokens/{token}', [TokenSessaoController::class, 'destroy']);
 
     // Assistente Virtual Inteligente: Dona Nana (Gemini 3.8 Flash)
     Route::post('/dona-nana/chat', [DonaNanaController::class, 'chat'])
@@ -213,9 +237,9 @@ Route::middleware('auth:sanctum')->group(function () {
 /*
     |--------------------------------------------------------------------------
     | ROTAS DESATIVADAS (FORA DE ESCOPO - ARQUIVADAS COM SEGURANÇA)
-    | As notas e frequências são populadas exclusivamente via upload do arquivo
-    | consolidado CSV pelo Especialista. Tarefas manuais, submissões e remessas
-    | estão arquivadas e disponíveis em caso de futura mudança de escopo.
+    | A importação CSV permanece o fluxo padrão das notas e frequências. O
+    | lançamento individual é uma exceção autorizada para Especialista/Adm.
+    | Chamadas diárias, submissões e remessas continuam fora de escopo.
     |--------------------------------------------------------------------------
     // Módulo Acadêmico: Remessas Docentes (Desativado)
     // Route::post('/remessas', [RemessaDocenteController::class, 'enviarRemessa']);
@@ -229,8 +253,6 @@ Route::middleware('auth:sanctum')->group(function () {
     // Route::put('/frequencias/{frequencia}', [FrequenciaController::class, 'atualizarPresencaIndividual']);
     // Route::patch('/frequencias/{frequencia}', [FrequenciaController::class, 'atualizarPresencaIndividual']);
 
-    // Módulo Acadêmico: Lançamento Manual de Notas (Desativado)
-    // Route::post('/notas', [NotaController::class, 'lancarNotaOficial']);
     // Route::put('/notas/{nota}', [NotaController::class, 'atualizarNota']);
     // Route::patch('/notas/{nota}', [NotaController::class, 'atualizarNota']);
     // Route::delete('/notas/{nota}', [NotaController::class, 'deletarNota']);

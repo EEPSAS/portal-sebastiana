@@ -1,36 +1,35 @@
 /**
- * GeralProfessor (index.jsx) - Painel Analítico do Professor Conectado às Disciplinas e Ciclos
+ * GeralProfessor (index.jsx) - Painel Analítico do Professor Conectado às Disciplinas
  *
  * Papel Didático:
- * Atende ao Upgrade do Módulo Acadêmico e à Diretriz 3.4a:
- * 1. Consome `/api/dashboard/geral` com suporte ao parâmetro `divisao` (1º Trimestre, 2º Trimestre, etc.);
- * 2. Disponibiliza seletor em pills para alternar entre as etapas cadastradas do Período Letivo ou Consolidado Geral;
- * 3. Alimenta os 2 componentes principais (AlunosRiscoCards e ResumoTurmasCard) com dados dinâmicos
- *    e réguas de avaliação proporcionais à pontuação da etapa (ex: 60% de 30 pts = 18 pts).
+ * 1. Consome `/api/dashboard/geral?divisao=...` com filtro padronizado de Etapa Avaliativa (pílulas);
+ * 2. Acopla o seletor de disciplinas dentro do componente DesempenhoAlunosCard;
+ * 3. Exibe os rankings de Pior e Melhor Desempenho (Top 5) por Nota e por Frequência;
+ * 4. Apresenta o feed de Últimas Notificações (filtrado para as turmas do docente)
+ *    preenchendo a viewport com rolagem interna no elemento, sem barra na página.
  */
 
 import { useEffect, useMemo, useState } from "react";
 import "../especialista/GeralEspecialista.css";
-import GeralMediumCards from "../especialista/Cards/ResumoTurmasCard";
-import AlunosRiscoCards from "./Cards/AlunosRiscoCards";
-import materiasProfessorMock from "./materiasProfessorMock";
+import LatestUpdates from "../especialista/LatestUpdates/UltimasAtualizacoes";
+import DesempenhoAlunosCard from "./Cards/DesempenhoAlunosCard";
+import PainelPeriodoGeral from "../common/PainelPeriodoGeral";
+import { montarOpcoesPeriodoContexto } from "../common/geralPeriodoUtils";
 import { fetchDashboardGeral } from "../../../../services/geralService";
-
-
-const formatarDataDiaMes = (dataString) => {
-  if (!dataString) return "";
-  const partes = String(dataString).split("T")[0].split("-");
-  if (partes.length >= 3) {
-    return `${partes[2]}/${partes[1]}`;
-  }
-  return dataString;
-};
+import { formatarDisciplinaCiclo } from "../../../../utils/formatters";
 
 const GeralProfessor = () => {
   const [dadosApi, setDadosApi] = useState(null);
   const [loading, setLoading] = useState(true);
   const [materiaSelecionadaId, setMateriaSelecionadaId] = useState("");
   const [divisaoSelecionada, setDivisaoSelecionada] = useState("");
+  const [erroCarregamento, setErroCarregamento] = useState("");
+
+  const selecionarDivisao = (divisao) => {
+    if (divisao === divisaoSelecionada) return;
+    setErroCarregamento("");
+    setDivisaoSelecionada(divisao);
+  };
 
   useEffect(() => {
     let ativo = true;
@@ -38,13 +37,27 @@ const GeralProfessor = () => {
     fetchDashboardGeral({ divisao: divisaoSelecionada })
       .then((payload) => {
         if (ativo) {
-          setDadosApi(payload || null);
+          setDadosApi((prev) => {
+            if (!prev) return payload || null;
+            return {
+              ...payload,
+              // Preserva as notificações existentes para que a troca de etapa não cause reload
+              ultimas_notificacoes:
+                prev.ultimas_notificacoes?.length > 0
+                  ? prev.ultimas_notificacoes
+                  : (payload?.ultimas_notificacoes || []),
+            };
+          });
           if (!divisaoSelecionada && payload?.periodo_contexto?.divisao_selecionada) {
             setDivisaoSelecionada(payload.periodo_contexto.divisao_selecionada);
           }
         }
       })
-      .catch(() => {})
+      .catch((erro) => {
+        if (ativo) {
+          setErroCarregamento(erro.message || "Não foi possível carregar os dados do painel.");
+        }
+      })
       .finally(() => {
         if (ativo) setLoading(false);
       });
@@ -55,222 +68,149 @@ const GeralProfessor = () => {
   }, [divisaoSelecionada]);
 
   const periodoContexto = dadosApi?.periodo_contexto;
-  const divisoesDisponiveis = useMemo(
-    () => periodoContexto?.divisoes_disponiveis || [],
-    [periodoContexto?.divisoes_disponiveis]
-  );
-  const pontosDivisaoAtual = periodoContexto?.pontos_divisao || 30.0;
+  const pontosDivisaoAtual =
+    divisaoSelecionada === "todos"
+      ? periodoContexto?.pontos_consolidados ?? 0
+      : periodoContexto?.pontos_divisao ?? 30.0;
 
-  // Formata o intervalo de datas da etapa ativa (ex: '05/02 a 30/04')
-  const datasDivisaoFormatadas = useMemo(() => {
-    if (!divisaoSelecionada || divisaoSelecionada === "todos") {
-      if (periodoContexto?.data_inicio && periodoContexto?.data_fim) {
-        return `${formatarDataDiaMes(periodoContexto.data_inicio)} a ${formatarDataDiaMes(periodoContexto.data_fim)}`;
-      }
-      return null;
-    }
-
-    const divisaoObj = divisoesDisponiveis.find((d) => d.nome === divisaoSelecionada);
-    if (divisaoObj?.data_inicio && divisaoObj?.data_fim) {
-      return `${formatarDataDiaMes(divisaoObj.data_inicio)} a ${formatarDataDiaMes(divisaoObj.data_fim)}`;
-    }
-
-    if (divisaoSelecionada.includes("1º")) return "05/02 a 30/04";
-    if (divisaoSelecionada.includes("2º")) return "02/05 a 31/08";
-    if (divisaoSelecionada.includes("3º")) return "01/09 a 18/12";
-
-    return null;
-  }, [divisaoSelecionada, divisoesDisponiveis, periodoContexto]);
-
-  // Constrói a lista de matérias do professor a partir de `disciplinas_detalhadas` da API
-  // ou utiliza o fallback demonstrativo caso o professor ainda não tenha disciplinas com dados
+  // Constrói a lista estritamente a partir de `disciplinas_detalhadas` reais da API (zero mocks)
   const materiasDisponiveis = useMemo(() => {
     const detalhadas = dadosApi?.disciplinas_detalhadas;
-    if (Array.isArray(detalhadas) && detalhadas.length > 0) {
-      const mediasGerais = dadosApi?.resumo_turmas?.medias || [];
-      const freqGerais = dadosApi?.resumo_turmas?.frequencias || [];
-
-      return detalhadas
-        .map((disc) => {
-          const turmasNomes = new Set(
-            (disc.turmas || []).map((t) => t.nome_identificador)
-          );
-          const mediasDaDisciplina =
-            turmasNomes.size > 0
-              ? mediasGerais.filter((m) => turmasNomes.has(m.turma))
-              : mediasGerais;
-          const freqDaDisciplina =
-            turmasNomes.size > 0
-              ? freqGerais.filter((f) => turmasNomes.has(f.turma))
-              : freqGerais;
-
-          return {
-            id: String(disc.id_disciplina),
-            nome: disc.nome,
-            aulas_semanais: disc.aulas_semanais || 4,
-            carga_horaria_anual: disc.carga_horaria_anual || 160,
-            ciclos: disc.ciclos || [],
-            turmas: disc.turmas || [],
-            origemReal: true,
-            risco: disc.risco || {
-              alunosAbaixoDaMedia: 0,
-              alunosComFrequenciaInsuficiente: 0,
-              alunosPorNota: [],
-              alunosPorFrequencia: [],
-            },
-            medias: mediasDaDisciplina.map((m) => ({
-              ...m,
-              nota: Number(m.nota || 0) <= 10 ? Number(m.nota || 0) * 10 : Number(m.nota || 0),
-            })),
-            frequencias: freqDaDisciplina,
-          };
-        })
-        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    if (!Array.isArray(detalhadas) || detalhadas.length === 0) {
+      return [];
     }
 
-    return [...materiasProfessorMock].sort((a, b) =>
-      a.nome.localeCompare(b.nome, "pt-BR")
-    );
+    return detalhadas
+      .map((disc) => {
+        const ciclosLista = Array.isArray(disc.ciclos) ? disc.ciclos.filter(Boolean) : [];
+        const rotuloCompleto = formatarDisciplinaCiclo({
+          nome: disc.nome,
+          ciclos: ciclosLista,
+        });
+
+        return {
+          id: String(disc.id_disciplina),
+          nome: disc.nome,
+          rotuloCompleto,
+          aulas_semanais: disc.aulas_semanais ?? 2,
+          carga_horaria_anual: disc.carga_horaria_anual ?? 80,
+          ciclos: ciclosLista,
+          turmas: disc.turmas || [],
+          modoSimulacao: Boolean(disc.modo_simulacao),
+          risco: disc.risco || {
+            alunosAbaixoDaMedia: 0,
+            alunosComFrequenciaInsuficiente: 0,
+            alunosPorNota: [],
+            alunosPorFrequencia: [],
+          },
+          desempenho: disc.desempenho || null,
+        };
+      })
+      .sort((a, b) => a.rotuloCompleto.localeCompare(b.rotuloCompleto, "pt-BR"));
   }, [dadosApi]);
+
+  // Agrupa disciplinas por ciclo para uso em <optgroup>
+  const gruposPorCiclo = useMemo(() => {
+    const mapa = new Map();
+    for (const mat of materiasDisponiveis) {
+      const chaveGrupo = mat.ciclos[0] || "Outras Disciplinas";
+      if (!mapa.has(chaveGrupo)) {
+        mapa.set(chaveGrupo, []);
+      }
+      mapa.get(chaveGrupo).push(mat);
+    }
+    return Array.from(mapa.entries()).sort(([cicloA], [cicloB]) =>
+      cicloA.localeCompare(cicloB, "pt-BR")
+    );
+  }, [materiasDisponiveis]);
 
   const materiaSelecionada =
     materiasDisponiveis.find((m) => m.id === materiaSelecionadaId) ??
-    materiasDisponiveis[0];
+    materiasDisponiveis[0] ??
+    null;
 
   if (loading && !dadosApi) {
     return (
       <div className="text-center py-4">
-        <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-        <span className="text-muted small">Carregando disciplinas e indicadores do período letivo...</span>
+        <div className="spinner-border spinner-border-sm text-primary me-2" aria-hidden="true"></div>
+        <span className="text-muted small">
+          Carregando disciplinas e indicadores do período letivo...
+        </span>
       </div>
     );
   }
 
+  if (erroCarregamento && !dadosApi) {
+    return (
+      <div className="alert alert-danger rounded-3" role="alert">
+        Não foi possível carregar os dados do painel: {erroCarregamento}
+      </div>
+    );
+  }
+
+  // Estado vazio legítimo quando o docente ainda não possui disciplinas alocadas
   if (!materiaSelecionada) {
     return (
-      <p className="text-muted">
-        Nenhuma disciplina vinculada ao seu perfil no momento.
-      </p>
+      <div className="teacher-overview geral-page-viewport-lock">
+        <div className="card border-0 shadow-sm rounded-4 p-4 mb-3 bg-white text-center flex-shrink-0">
+          <div className="mb-2 text-primary">
+            <i className="bi bi-journal-bookmark fs-2" aria-hidden="true"></i>
+          </div>
+          <h2 className="h5 fw-bold text-dark mb-1">
+            Nenhuma disciplina vinculada ao seu perfil docente
+          </h2>
+          <p className="text-secondary small mb-0">
+            Solicite ao Especialista Pedagógico ou à Administração a alocação de suas disciplinas nos respectivos ciclos/turmas para acompanhar médias, frequências e alertas de risco reais.
+          </p>
+        </div>
+        <div className="geral-fill-row d-flex flex-column min-h-0">
+          <LatestUpdates updates={dadosApi?.ultimas_notificacoes || []} />
+        </div>
+      </div>
     );
   }
 
   return (
-    <div className="teacher-overview">
-      {/* 1. Barra de Seleção da Etapa do Período Letivo (Trimestres / Bimestres) */}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 p-2 px-3 bg-white rounded-3 border shadow-xs">
-        <div className="d-flex align-items-center gap-2 flex-wrap">
-          <span className="small fw-bold text-dark text-uppercase d-flex align-items-center gap-1 me-2" style={{ letterSpacing: "0.5px" }}>
-            <i className="bi bi-calendar-range text-primary"></i>
-            Etapa Avaliativa:
-          </span>
-          <div className="btn-group btn-group-sm flex-wrap p-1 bg-light rounded-pill border" role="group" aria-label="Filtrar por etapa do período letivo">
-            <button
-              type="button"
-              className={`btn-pill-filter ${divisaoSelecionada === "todos" ? "is-active" : ""}`}
-              onClick={() => setDivisaoSelecionada("todos")}
-            >
-              Consolidado Geral
-            </button>
-            {divisoesDisponiveis.map((div) => {
-              const isAtiva = divisaoSelecionada === div.nome;
-              return (
-                <button
-                  type="button"
-                  key={div.id_divisao || div.nome}
-                  className={`btn-pill-filter ${isAtiva ? "is-active" : ""}`}
-                  onClick={() => setDivisaoSelecionada(div.nome)}
-                >
-                  {div.nome} ({div.pontos} pts)
-                  {div.is_atual ? " • Atual" : ""}
-                </button>
-              );
-            })}
-          </div>
+    <div className="teacher-overview geral-page-viewport-lock">
+      {erroCarregamento && (
+        <div className="alert alert-danger rounded-3 py-2 flex-shrink-0" role="alert">
+          Não foi possível atualizar os dados da etapa selecionada: {erroCarregamento}
         </div>
+      )}
 
-        {periodoContexto && (
-          <span className="badge bg-light text-secondary border rounded-pill px-3 py-2 small">
-            Ano Letivo {periodoContexto.ano} • {pontosDivisaoAtual} pts na etapa
-          </span>
-        )}
-      </div>
+      {/* 1. Barra Padronizada de Etapa Avaliativa */}
+      {periodoContexto && (
+        <PainelPeriodoGeral
+          rotulo="Etapa Avaliativa:"
+          opcoes={montarOpcoesPeriodoContexto(periodoContexto, "Consolidado Geral")}
+          valorSelecionado={divisaoSelecionada || "todos"}
+          onSelecionar={selecionarDivisao}
+          anoLetivo={periodoContexto.ano}
+          ariaLabel="Filtrar indicadores docentes por etapa avaliativa"
+          className="flex-shrink-0"
+        />
+      )}
 
-      {/* 2. Seletor de Disciplinas Vinculadas ao Professor */}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div
-          className="btn-group flex-wrap p-1 bg-light rounded-pill border"
-          role="group"
-          aria-label="Selecionar matéria"
-        >
-          {materiasDisponiveis.map((materia) => (
-            <button
-              type="button"
-              key={materia.id}
-              className={`btn-pill-filter ${materia.id === materiaSelecionada.id ? "is-active" : ""}`}
-              aria-pressed={materia.id === materiaSelecionada.id}
-              onClick={() => setMateriaSelecionadaId(materia.id)}
-            >
-              {materia.nome}
-            </button>
-          ))}
-        </div>
-
-        {/* Metadados da Disciplina (Ciclos, Aulas Semanais e Turmas Herdadas) */}
-        {materiaSelecionada.origemReal && (
-          <div className="d-flex flex-wrap align-items-center gap-2">
-            <span className="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
-              {materiaSelecionada.aulas_semanais} aulas/sem •{" "}
-              {materiaSelecionada.carga_horaria_anual}h anuais
-            </span>
-            {materiaSelecionada.ciclos?.length > 0 && (
-              <span className="badge bg-secondary-subtle text-dark rounded-pill px-3 py-2">
-                Ciclo(s): {materiaSelecionada.ciclos.join(", ")}
-              </span>
-            )}
-            <span className="badge bg-success-subtle text-success rounded-pill px-3 py-2">
-              {materiaSelecionada.turmas?.length || 0} turma(s) vinculada(s)
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* 3. Componente Impactado 1: Alunos em Risco */}
-      <div className="row g-3 mb-3">
-        <AlunosRiscoCards
-          dados={materiaSelecionada.risco}
-          datasPeriodo={datasDivisaoFormatadas}
-          periodo={
-            divisaoSelecionada && divisaoSelecionada !== "todos"
-              ? `${divisaoSelecionada} (${pontosDivisaoAtual} pts)`
-              : "Ano Letivo Consolidado"
-          }
-          metaPontos={
-            divisaoSelecionada && divisaoSelecionada !== "todos"
-              ? (pontosDivisaoAtual * 0.6).toFixed(1)
-              : "60.0"
-          }
-          isReal={materiaSelecionada.origemReal}
+      {/* 2. Painel Unificado de Desempenho dos Alunos (Por Nota / Por Frequência com Seletor Acoplado) */}
+      <div className="flex-shrink-0">
+        <DesempenhoAlunosCard
+          disciplinas={materiasDisponiveis}
+          disciplinaSelecionadaId={materiaSelecionada.id}
+          onSelecionarDisciplina={setMateriaSelecionadaId}
+          gruposPorCiclo={gruposPorCiclo}
+          divisaoNome={divisaoSelecionada}
+          pontosDivisao={pontosDivisaoAtual}
         />
       </div>
 
-      {!materiaSelecionada.origemReal && (
-        <p className="text-muted small mb-2">
-          Indicadores demonstrativos por matéria; vincule disciplinas ao docente para exibir dados reais.
-        </p>
-      )}
-
-      {/* 4. Componente Impactado 2: Resumo Gráfico Médias e Frequências por Turma */}
-      <GeralMediumCards
-        medias={materiaSelecionada.medias}
-        frequencias={materiaSelecionada.frequencias}
-        escalaNotaMaxima={100}
-        mostrarLinhasReferencia={false}
-        badgeMedia={
-          divisaoSelecionada && divisaoSelecionada !== "todos"
-            ? `Meta mín. 60% (${(pontosDivisaoAtual * 0.6).toFixed(1)} pts)`
-            : "Meta mín. 60%"
-        }
-      />
+      {/* 3. Feed das últimas notificações dos alunos acessíveis, ocupando o restante da tela (isolado da etapa avaliativa) */}
+      <div className="geral-fill-row d-flex flex-column min-h-0">
+        <LatestUpdates
+          updates={dadosApi?.ultimas_notificacoes || []}
+          loading={false}
+          error={null}
+        />
+      </div>
     </div>
   );
 };

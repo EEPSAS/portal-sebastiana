@@ -3,9 +3,15 @@ import { api } from './api';
 const lerResposta = async (response, mensagemPadrao) => {
   const dados = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(dados?.message || mensagemPadrao);
+    const error = new Error(dados?.message || mensagemPadrao);
+    if (dados?.errors && typeof dados.errors === 'object') {
+      error.errors = dados.errors;
+      // Extrai lista plana de mensagens detalhadas
+      error.errorList = Object.values(dados.errors).flat().filter(Boolean);
+    }
+    throw error;
   }
-  return dados?.data ?? dados;
+  return dados?.dados ?? dados?.data ?? dados;
 };
 
 export const listarHorarios = async ({ signal } = {}) => {
@@ -20,6 +26,24 @@ export const gerarHorario = async (turmaId, { signal } = {}) => {
     signal,
   });
   return lerResposta(response, 'Não foi possível gerar o horário da turma.');
+};
+
+export const gerarHorariosTurno = async (turno, anoLetivo, { signal } = {}) => {
+  const response = await api('/horarios/gerar-turno', {
+    method: 'POST',
+    body: { turno, ano_letivo: anoLetivo },
+    signal,
+  });
+  return lerResposta(response, `Não foi possível gerar os horários do turno ${turno}.`);
+};
+
+export const gerarHorariosTodas = async (anoLetivo, { signal } = {}) => {
+  const response = await api('/horarios/gerar-todas', {
+    method: 'POST',
+    body: { ano_letivo: anoLetivo },
+    signal,
+  });
+  return lerResposta(response, 'Não foi possível gerar os horários de todas as turmas.');
 };
 
 export const moverAula = async (horarioId, aulaId, destino, { signal } = {}) => {

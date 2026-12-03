@@ -19,9 +19,9 @@ class DatabaseSeeder extends Seeder
             UsuarioSeeder::class,
             EventoSeeder::class,
             NoticiaSeeder::class,
-            RadioatividadeSeeder::class,
             BibliotecaSeeder::class,
             PeriodoLetivoSeeder::class,
+            TurnoSeeder::class,
             AcademicoSeeder::class,
             DonaNanaConfigSeeder::class,
         ]);

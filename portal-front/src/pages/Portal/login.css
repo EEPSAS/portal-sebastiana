@@ -4,10 +4,11 @@
    ========================================================================== */
 
 .portal-scope .portal-login-section {
-  min-height: calc(100vh - 120px);
+  min-height: calc(100vh - 80px);
   display: flex;
   align-items: center;
-  padding: 3.5rem 0;
+  justify-content: center;
+  padding: 1.5rem 0;
   background:
     radial-gradient(circle at 15% 20%, rgba(242, 53, 110, 0.12), transparent 30%),
     radial-gradient(circle at 85% 80%, rgba(235, 194, 0, 0.12), transparent 25%),
@@ -16,18 +17,28 @@
 
 .portal-scope .portal-login-card {
   width: 100% !important;
-  max-width: 440px;
+  max-width: 700px;
+  min-height: clamp(540px, 78vh, 760px);
   margin: 0 auto;
-  border-radius: 24px !important;
+  border-radius: 28px !important;
   box-shadow: var(--portal-shadow-lg) !important;
   border: 1px solid var(--color-border-subtle) !important;
-  border-top: 5px solid var(--color-pink) !important;
+  border-top: 6px solid var(--color-pink) !important;
   background: #ffffff !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.portal-scope .portal-login-card .card-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .portal-scope .portal-login-card h2 {
   color: var(--color-primary);
   font-weight: 800;
+  font-size: 2.2rem;
 }
 
 .portal-scope .portal-login-card .form-control {
@@ -60,4 +71,55 @@
   background: var(--color-pink-dark) !important;
   border-color: var(--color-pink-dark) !important;
   transform: translateY(-1px);
+}
+
+/* Destaque sutil para priorizar visualmente a área do Login With Google */
+.portal-scope .portal-google-highlight {
+  background-color: #f8fafc;
+  border: 1px dashed var(--color-border-medium);
+  width: 100%;
+}
+
+/* Badge 'Acesso Institucional Recomendado' preenchendo toda a largura da área */
+.portal-scope .portal-google-badge {
+  width: 100% !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 1.25rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  border-radius: var(--portal-radius-pill);
+  background-color: #ffffff;
+  border: 1px solid var(--color-border-subtle);
+  color: #475569;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* Força o botão e o iframe do Google a ocuparem toda a largura da área */
+.portal-scope .portal-google-highlight #googleButtonContainer {
+  width: 100% !important;
+  display: flex !important;
+  justify-content: center;
+}
+
+.portal-scope .portal-google-highlight #googleButtonContainer > div,
+.portal-scope .portal-google-highlight #googleButtonContainer iframe {
+  width: 100% !important;
+  max-width: 100% !important;
+  display: block !important;
+}
+
+/* Botão discreto para expandir/recolher o acesso alternativo por Usuário e Senha */
+.portal-scope .portal-login-toggle-btn {
+  background-color: transparent;
+  border: 1px solid var(--color-border-subtle);
+  font-size: 0.85rem;
+  transition: all var(--portal-transition);
+}
+
+.portal-scope .portal-login-toggle-btn:hover {
+  background-color: #f8f9fb;
+  color: var(--color-primary) !important;
+  border-color: var(--color-border-medium);
 }

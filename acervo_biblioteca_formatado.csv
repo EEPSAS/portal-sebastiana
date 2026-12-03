@@ -1,0 +1,353 @@
+titulo;editora;autor;genero;data_lancamento;codigo_livro
+"Harry Potter e a Pedra Filosofal";"Rocco LTDA";"J. K. Rowling";Fantasia;2000-04-07;028.5-001-CX01
+"Harry Potter e a Câmara Secreta";"Rocco LTDA";"J. K. Rowling";Fantasia;2000-04-08;028.5-002-CX02
+"Harry Potter e o Prisioneiro de Azkaban";"Rocco LTDA";"J. K. Rowling";Fantasia;2000-12-01;028.5-003-CX03
+"Harry Potter e a Ordem da Fênix";"Rocco LTDA";"J. K. Rowling";Fantasia;2000-12-02;028.5-004-CX04
+"Harry Potter e o Cálice de Fogo";"Rocco LTDA";"J. K. Rowling";Fantasia;2005-11-25;028.5-005-CX05
+"Harry Potter e o Enigma do Príncipe";"Rocco LTDA";"J. K. Rowling";Fantasia;2009-07-15;028.5-006-CX06
+"Harry Potter e as Relíquias da Morte";"Rocco LTDA";"J. K. Rowling";Fantasia;2007-11-08;028.5-007-CX07
+"O Barba Azul";"Editora Ilustrações";"W. Buck";"Conto de Fadas / Infantil";1998-01-01;028.5-008-CX01
+"Apagando Velinhas";"Edições Paulinas";"Nelson Albissú";"Literatura Infantil";1989-01-01;028.5-009-CX01
+"Trenzinho Vermelho";"Edições Paulinas";"Carlos Bauer";"Literatura Infantil";1988-01-01;028.5-010-CX02
+"Bem-Te-Vi e Outras Poesias";"Companhia das Letrinhas";"Lalau e Laurabeatriz";"Poesia Infantil";1994-01-01;028.5-011-CX01
+"O Jogo da Parlenda";"Companhia das Letrinhas";"Heloisa Prieto";"Folclore / Infantil";1996-01-01;028.5-012-CX01
+"Zé Tartaruga";"Edições Paulinas";"L. Romanowski";"Literatura Infantil";1987-01-01;028.5-013-CX01
+"O Caminho Para o Vale Perdido";"Editora Boa Companhia";"Patricia Engel Secco";"Literatura Infantojuvenil";2002-01-01;028.5-014-CX01
+"Juntos na Aldeia";"Berlendis & Vertecchia";"Luís Donisete Benzi Grupioni";"Literatura Infantojuvenil / Cultura Indígena";2000-01-01;028.5-015-CX01
+"A Princesa Raga-Si";"Edições Paulinas";"José Arrabal";"Literatura Infantil";1986-01-01;028.5-016-CX01
+"A Princesa Raga-Si";"Edições Paulinas";"José Arrabal";"Literatura Infantil";1986-01-01;028.5-016-CX02
+"As Princesas Sem Sorte";"Editora Vale das Letras";"Patrícia Amorim";"Conto Infantil";2008-01-01;028.5-017-CX01
+"Era Uma Vez Eu";"Editora Formato";"Neusa Sorrenti";"Poesia / Literatura Infantil";2000-01-01;028.5-018-CX01
+"O Avião Fantasma";"Editora Ática";"Thomas Brezina";"Aventura Infantojuvenil / Mistério";1998-01-01;028.5-019-CX03
+"Marcela Pedrita, Mãe Aflita";"Editora Dimensão";"Maria Célia Bueno";"Literatura Infantil";1992-01-01;028.5-020-CX01
+"De Que Foi Que Eu Morri";"Atual Editora";"Luci Guimarães Watanabe";"Infantojuvenil / Mistério";1994-01-01;028.5-021-CX01
+"O Máscara de Ferro";"Literatura em Minha Casa";"Alexandre Dumas";"Romance Histórico / Aventura";2001-01-01;028.5-022-CX01
+"Pirulito no País das Abelhas";"Edições Paulinas";"Moura Cardoso";"Literatura Infantil";1985-01-01;028.5-023-CX01
+"Baby Zoo";"Editora Ilustrações";"Moacir Rodrigues";"Literatura Infantil";1999-01-01;028.5-024-CX01
+"Os Três Mosqueteiros";"Editora Melhoramentos";"Alexandre Dumas";"Romance Histórico / Aventura";2002-01-01;028.5-025-CX01
+"A Galinha Ruiva";"Editora Vale das Letras";"Valéria Freitas";"Fábula / Infantil";2010-01-01;028.5-026-CX01
+"A História de Mobarak";"Ciranda Cultural";"Cristina Marques";"Literatura Infantil";2007-01-01;028.5-027-CX01
+"O Nariz da Zebrinha Listradinha";"Editora Fapi";"Gina Borges";"Literatura Infantil";2005-01-01;028.5-028-CX01
+Rapunzel;"Editora Vale das Letras";"Patrícia Amorim";"Conto de Fadas / Infantil";2009-01-01;028.5-029-CX01
+"Um Saci no Meu Quintal";"Editora Martins Fontes";"Monica Stahel";"Folclore / Infantil";1999-01-01;028.5-030-CX01
+"Um Saci no Meu Quintal";"Editora Martins Fontes";"Monica Stahel";"Folclore / Infantil";1999-01-01;028.5-030-CX02
+"Um Dia do Outro Mundo";"Editora Moderna";"Marcia Kupstas";"Ficção / Infantojuvenil";1991-01-01;028.5-031-CX01
+José;"Editora Ilustrações";"W. Buck";"Literatura Infantil / Bíblico";1998-01-01;028.5-032-CX01
+"O Fantasma no Porão";"Editora Martins Fontes";"Elias José";"Mistério / Literatura Infantil";1997-01-01;028.5-033-CX01
+"O Empinador de Estrela";"Editora Moderna";"Lourenço Diaféria";"Literatura Infantil";1989-01-01;028.5-034-CX01
+"O Barba Azul";"Editora Ilustrações";"W. Buck";"Conto de Fadas / Infantil";1998-01-01;028.5-008-CX02
+"A Cidade Muda";"Editora Moderna";"Eduardo Amos";"Literatura Infantil";1993-01-01;028.5-035-CX01
+"Ali Babá e os Quarenta Ladrões";"Editora Ática";"Antoine Galland";"Conto Árabe / Aventura";1995-01-01;028.5-036-CX00
+"Chiquinho Pitomba";"Editora Moderna";"Pedro Bloch";"Literatura Infantil";1985-01-01;028.5-037-CX01
+"Pluft, O Fantasminha";"Companhia das Letrinhas";"Maria Clara Machado";"Teatro / Dramaturgia Infantil";1998-01-01;028.5-038-CX02
+"Pluft, O Fantasminha";"Companhia das Letrinhas";"Maria Clara Machado";"Teatro / Dramaturgia Infantil";1998-01-01;028.5-038-CX03
+"O Cigarras e os Formigas";"Editora Nova Fronteira";"Maria Clara Machado";"Teatro / Infantil";1984-01-01;028.5-039-CX01
+"O Rei da Rua";"Atual Editora";"Jorge Fernando dos Santos";"Literatura Infantojuvenil";1993-01-01;028.5-040-CX01
+"Miminha e o Cururu";"Edições Paulinas";"Maria Vera Siqueira";"Literatura Infantil";1986-01-01;028.5-041-CX01
+"As Aventuras de Alice no País das Maravilhas";"Editora Martins Fontes";"Lewis Carroll";"Fantasia / Infantil";2002-01-01;028.5-042-CX01
+"As Aventuras de Alice no País das Maravilhas";"Editora Martins Fontes";"Lewis Carroll";"Fantasia / Infantil";2002-01-01;028.5-042-CX02
+"Ventinho Gostoso e Gotinha de Orvalho";"Editora Scipione";"Sandra Branco";"Literatura Infantil";1996-01-01;028.5-043-CX01
+"O Gato Massamê e Aquilo Que Ele Vê";"Editora Ática";"José Paulo Paes";"Poesia Infantil";1992-01-01;028.5-044-CX01
+"Coração Conta Diferente";"Editora Scipione";"Lino de Albergaria";"Literatura Infantojuvenil";1994-01-01;028.5-045-CX01
+"Nossa Rua Tem Um Problema";"Editora Ática";"Ricardo Azevedo";"Literatura Infantil";1986-01-01;028.5-046-CX01
+"Nossa Rua Tem Um Problema";"Editora Ática";"Ricardo Azevedo";"Literatura Infantil";1986-01-01;028.5-046-CX02
+"Próxima Parada: Estação Barriga";"Editora Ática";"Anna Russelmann";"Literatura Infantil / Informativo";1997-01-01;028.5-047-CX01
+"Estórias de Bichos";"Edições Loyola";"Rubem Alves";"Fábula / Infantil";1999-01-01;028.5-048-CX01
+"A Casca do Ovo";"Atual Editora";"Sérgio Rivero";"Literatura Infantil";1995-01-01;028.5-049-CX01
+"Rói-Rói, O Último Índio Pé Verde";"Edições Paulinas";"Vovó Salomé";"Literatura Infantil";1988-01-01;028.5-050-CX01
+"A Aventura da Formiguinha";"Edições Paulinas";"Maria Armanda Capelão";"Literatura Infantil";1984-01-01;028.5-051-CX01
+"Palhinhas de Amor";"Editora Del Rey";"Sérgio Palombo";"Poesia / Mensagens";2001-01-01;028.5-052-CX01
+"Palhinhas de Amor";"Editora Del Rey";"Sérgio Palombo";"Poesia / Mensagens";2001-01-01;028.5-052-CX02
+"Palhinhas de Amor";"Editora Del Rey";"Sérgio Palombo";"Poesia / Mensagens";2001-01-01;028.5-052-CX03
+"Palhinhas de Amor";"Editora Del Rey";"Sérgio Palombo";"Poesia / Mensagens";2001-01-01;028.5-052-CX04
+"Palhinhas de Amor";"Editora Del Rey";"Sérgio Palombo";"Poesia / Mensagens";2001-01-01;028.5-052-CX05
+"Palhinhas de Amor";"Editora Del Rey";"Sérgio Palombo";"Poesia / Mensagens";2001-01-01;028.5-052-CX06
+"Palhinhas de Amor";"Editora Del Rey";"Sérgio Palombo";"Poesia / Mensagens";2001-01-01;028.5-052-CX07
+"Turma da Mônica Jovem: Desafio Dimensional";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2019-03-26;028.5-053-CX03
+"Turma da Mônica Jovem: A Sociedade dos Ossos";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2019-03-27;028.5-054-CX04
+"Turma da Mônica Jovem: Mistério Submarino";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2018-05-18;028.5-055-CX05
+"Turma da Mônica Jovem: Sangue Fresco";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2015-12-01;028.5-056-CX06
+"Turma da Mônica Jovem: O Mundo de Maria Cebola";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2019-04-01;028.5-057-CX07
+"Turma da Mônica Jovem: Dança da Lua";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2017-12-01;028.5-058-CX08
+"Turma da Mônica Jovem: Eu Sou Você";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2013-11-01;028.5-059-CX09
+"Turma da Mônica Jovem: Influenciadora Digital";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2018-03-01;028.5-060-CX10
+"Turma da Mônica Jovem: Apatia";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2017-06-01;028.5-061-CX11
+"Turma da Mônica Jovem: Terrível Obsessão";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2017-07-01;028.5-062-CX12
+"Turma da Mônica Jovem: A Fantástica Conclusão da Aventura";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2012-03-01;028.5-063-CX13
+"Turma da Mônica Jovem: O Mistério do Bumerangue";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2020-03-01;028.5-064-CX14
+"Turma da Mônica Jovem: Além de Jurerê";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2020-01-23;028.5-065-CX15
+"Turma da Mônica Jovem: Portal das Trevas";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2018-02-01;028.5-066-CX16
+"Turma da Mônica Jovem: O cecêo Dc";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2019-09-26;028.5-067-CX17
+"Turma da Mônica Jovem: O Portal das Trevas";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2018-03-01;028.5-068-CX18
+"Turma da Mônica Jovem: A Hora da Verdade";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Mangás";2022-01-01;028.5-069-CX19
+Gargântua;"Editora Moitará";"François Rabelais";"Ficção Científica / Ação / Terror";1998-05-19;028.5-070-CX01
+"Minha Irmã É Diferente";"Editora Ática";"Betty Ren Wright";"Literatura Infantil / Infantojuvenil";1988-01-01;028.5-071-CX01
+"Minha Irmã É Diferente";"Editora Ática";"Betty Ren Wright";"Literatura Infantil / Infantojuvenil";1988-01-01;028.5-071-CX02
+"Minha Irmã É Diferente";"Editora Ática";"Betty Ren Wright";"Literatura Infantil / Infantojuvenil";1988-01-01;028.5-071-CX03
+"Minha Irmã É Diferente";"Editora Ática";"Betty Ren Wright";"Literatura Infantil / Infantojuvenil";1988-01-01;028.5-071-CX04
+"Minha Irmã É Diferente";"Editora Ática";"Betty Ren Wright";"Literatura Infantil / Infantojuvenil";1988-01-01;028.5-071-CX06
+"Minha Irmã É Diferente";"Editora Ática";"Betty Ren Wright";"Literatura Infantil / Infantojuvenil";1988-01-01;028.5-071-CX07
+"Minha Irmã É Diferente";"Editora Ática";"Betty Ren Wright";"Literatura Infantil / Infantojuvenil";1988-01-01;028.5-071-CX08
+"Mare Nostrum";Hedra;"Fabio Atui";"Ficção Científica / Aventura";2014-10-27;028.5-072-CX01
+"A Turma da Rua Quinze";"Editora Ática";"Marçal Aquino";"Mistério / Aventura / Literatura Infantojuvenil";1989-01-01;028.5-073-CX01
+"Deixa que eu te conto";"Editora Ática";"Vários Autores";"Crônicas e Contos";2002-01-01;028.5-074-CX01
+"Canto de Uirapuru";"Escrita Fina";"Érica Bombardi";"Ficção Infantojuvenil";2009-01-01;028.5-075-CX01
+"Eu é um outro";Edelbra;"Hermes Bernardi Jr.";"Literatura Infantojuvenil";2018-01-01;028.5-076-CX01
+"Eu é um outro";Edelbra;"Hermes Bernardi Jr.";"Literatura Infantojuvenil";2018-01-01;028.5-076-CX02
+"A fonte secreta";"Editora Ática";"Natalie Babbitt";"Literatura Infantojuvenil";1996-01-01;028.5-077-CX01
+"Tesouro de Olinda";"Editora Melhoramentos";"Rogério Andrade Barbosa";"Literatura Infantojuvenil";2005-01-01;028.5-078-CX01
+"O Gato do Teatro";"Editora Scipione";"Atílio Bari";"Literatura Infantojuvenil";2006-01-01;028.5-079-CX01
+"Em Família";"Editora Nova Fronteira";"Vários Autores";Conto;2002-01-01;028.5-080-CX01
+"O Círculo";"Editora Lê";"Maria Lisia Corrêa de Araújo";"Literatura Infantojuvenil";1985-01-01;028.5-081-CX01
+"Uma História de uma Folha";"Editora Record";"Leo Buscaglia";Fábula;1982-01-01;028.5-082-CX01
+"Entre 3 Mundos";"D'Plácido Editora";"Lavínia Rocha";Romance;2015-01-01;028.5-083-CX01
+"Por Mares há muito navegados";"Editora Ática";"Álvaro Cardoso Gomes";"Literatura Infantojuvenil";2021-01-01;028.5-084-CX01
+"O Amigo de Castro Alves";"Vida & Consciência";"Moacyr Scliar";"Literatura Infantojuvenil";2005-01-01;028.5-085-CX01
+"Cochichos e sussurros";"Editora Saraiva";"Edson Gabriel Garcia";"Literatura Infantojuvenil";2012-01-01;028.5-086-CX01
+"O Príncipe Medroso e Outros Contos Africanos";"Companhia das Letras";"Anna Soler-Pont";Ficção;2005-01-01;028.5-087-CX01
+"Coração na rede";"Atual Editora";"Telma Guimarães Castro Andrade";"Literatura Infantojuvenil";1999-01-01;028.5-088-CX01
+"As aventuras de Max e seu olho submarino";UDP;"Luigi Amara";"Literatura Infantojuvenil";2007-01-01;028.5-089-CX01
+"Que nem Maré";Rakun;"Marcelo Duarte";Ficção;2021-01-01;028.5-090-CX01
+"Amores Improváveis no Colégio";"D'Plácido Editora";"Vários Autores";"Literatura Infantojuvenil";2016-01-01;028.5-091-CX01
+"A estrela da tempestade";"Sociedade Literária";"Anita Garibaldi";"Literatura Infantojuvenil";2012-01-01;028.5-092-CX01
+"Meninos Sem Pátria";"Editora Ática";"Luiz Puntel";"Literatura Infantojuvenil";1989-01-01;028.5-093-CX01
+"Jardineiros do espaço";Afiliada;"José Carlos Leal";"Literatura Infantojuvenil";1995-01-01;028.5-094-CX01
+Sardenta;"Editora Saraiva";"Mirna Gleich Pinsky";"Literatura Infantojuvenil";1996-01-01;028.5-095-CX01
+"A Megera Domada";Sieduc;"William Shakespeare";"Literatura Infantojuvenil";2021-01-01;028.5-096-CX01
+"O Centauro Guardião";CIP;"Christian David";"Literatura Infantojuvenil";2017-01-01;028.5-097-CX01
+Deslocamento;"SET Educacional";"Fernando A. Pires";"Ficção Brasileira";2021-01-01;028.5-098-CX01
+"O guerreiro da paixão";"Editora Moderna";"Marcia Kupstas";"Literatura Infantojuvenil";1995-01-01;028.5-099-CX01
+"O caso do elefante dourado";Verus;"Eliane Ganem";"Literatura Infantojuvenil";2012-01-01;028.5-100-CX01
+"Os Pequenos Jangadeiros";"Editora Ática";"Aristides Fraga Lima";"Literatura Infantojuvenil";1991-01-01;028.5-101-CX01
+"Historinhas Pescadas";"Editora Moderna";"Vários Autores";Contos;2002-01-01;028.5-102-CX01
+"Historinhas Pescadas";"Editora Moderna";"Vários Autores";Contos;2002-01-01;028.5-102-CX02
+"A hora da luta";"Editora FTD";"Álvaro Cardoso Gomes";"Literatura Infantojuvenil";1993-01-01;028.5-103-CX01
+"A Mulher dos Trapos";"Editora Scipione";"Rose Impey";"Literatura Infantojuvenil";1989-01-01;028.5-104-CX01
+"Moleques de Rua";"Editora Moderna";"Roberto Freire";"Literatura Infantojuvenil";1997-01-01;028.5-105-CX01
+"Hamlet, o Príncipe da Dinamarca";"Editora Scipione";"William Shakespeare";"Literatura Infantojuvenil";1999-01-01;028.5-106-CX01
+"Cecília Que Amava Fernando";Edelbra;"Caio Riter";"Literatura Juvenil";2021-01-01;028.5-107-CX01
+"O menino sem imaginação";"Editora Ática";"Carlos Eduardo Novaes";"Literatura Infantojuvenil";1998-01-01;028.5-108-CX01
+"A Pirâmide Maldita";"Editora Ática";"Thomas Brezina";"Literatura Infantojuvenil";1995-01-01;028.5-109-CX01
+"O Bom Samaritano";;"W. Buck";Contos;;028.5-110-CX01
+"Manual de Direito Desportivo";Edipro;"César Augusto Cavazzola Júnior";"Esportes / Direito Desportivo";2014-01-01;028.5-111-CX01
+"A cor de ternura";"Editora FTD";"Geni Guimarães";"Literatura Infantojuvenil";1998-01-01;028.5-112-CX01
+"Ouro dentro da cabeça";Vestígio;"Maria Valéria Rezende";"Literatura Infantojuvenil";2018-01-01;028.5-113-CX01
+"Bárbara Debaixo da Chuva";"Editora Record";"Nilma Lacerda";"Literatura Infantojuvenil";2009-01-01;028.5-114-CX01
+"Do Outro Mundo";"Editora Ática";"Ana Maria Machado";"Literatura Infantojuvenil";2002-01-01;028.5-115-CX01
+"Histórias de Shakespeare";"Editora Ática";"Charles Lamb e Mary Lamb";"Literatura Infantojuvenil";2002-01-01;028.5-116-CX01
+"A Floresta dos homens doidos";"Editora Scipione";"Ivan Jaf";"Literatura Infantojuvenil";1993-01-01;028.5-117-CX01
+"Vovó quer namorar";"Editora FTD";"Maria de Lourdes Krieger";"Literatura Infantojuvenil";1997-01-01;028.5-118-CX01
+"Carteira de Identidade";"Editora Lê";"Roseana Murray e Elvira Vigna";"Literatura Infantojuvenil";2010-01-01;028.5-119-CX01
+"Ivan Filho-de-Boi";"Cosac Naify";"Marina Tenório";Contos;2005-01-01;028.5-120-CX01
+"A Caverna do Terror";"Editora Salesiana";"Enrique Sena";"Literatura Infantojuvenil";2009-01-01;028.5-121-CX01
+"Moby Dick";"Editora Scipione";"Herman Melville";"Literatura Infantojuvenil";2014-01-01;028.5-122-CX01
+Iluminuras;"Editora Lê";"Rosana Rios";"Ficção Brasileira";2015-01-01;028.5-123-CX01
+"Amores Da Mitologia Grega";"Escrita Fina";"Maria Clara Cavalcanti";"Literatura Infantojuvenil";2016-01-01;028.5-124-CX01
+"A Flauta Mágica e o Livro da Sabedoria";SESI-SP;"Del Candeias";"Literatura Juvenil";2018-01-01;028.5-125-CX01
+"Os Incríveis Fantásticos";"Editora FTD";"Samir Meserani";"Literatura Infantojuvenil";1993-01-01;028.5-126-CX01
+"Sapato de Salto";"Casa Lygia Bojunga";"Lygia Bojunga";"Literatura Brasileira";2018-01-01;028.5-127-CX01
+"Outroso um outro mundo";"Editora Salamandra";"Graciela Montes";"Literatura Infantojuvenil";2006-01-01;028.5-128-CX01
+"Os rios morrem de sede";"Editora Moderna";"Wander Piroli";"Literatura Infantojuvenil";1994-01-01;028.5-129-CX01
+"Depois daquela Viagem";"Editora Ática";"Valéria Piassa Polizzi";"Literatura Infantojuvenil";1998-01-01;028.5-130-CX01
+"A Filha do Fabricante de Fogos de Artifício";"Bertrand Brasil";"Philip Pullman";"Literatura Juvenil";2008-01-01;028.5-131-CX01
+"A menina que se apaixonava";"Companhia das Letrinhas";"Marta Góes";"Literatura Infantil";2002-01-01;028.5-132-CX01
+"Ana Z. aonde anda você?";"Editora Ática";"Marina Colasanti";"Literatura Infantojuvenil";2018-01-01;028.5-133-CX01
+"A colina dos suspiros";Pitanguá;"Moacyr Scliar";"Literatura Infantojuvenil";2021-01-01;028.5-134-CX01
+"Viagem ao Centro da Terra";"Editora Moderna";"Júlio Verne";Ficção;2012-01-01;028.5-135-CX01
+Odisseia;"Editora Formato";"Sônia Rodrigues";Épico;;028.5-136-CX01
+Ilegais;"Editora do Brasil";"Luiz Antonio Aguiar";"Literatura Infantojuvenil";2020-01-01;028.5-137-CX01
+"Arqueólogo do Futuro";"Editora Planeta";"Maria Valéria Rezende";"Literatura Infantojuvenil";2006-01-01;028.5-138-CX01
+"O Conde de Monte Cristo";"Coleção elefante";"Alexandre Dumas";"Literatura Juvenil";1998-01-01;028.5-139-CX01
+"A Mocinha do Mercado Central";"Editora Globo";"Stella Maris Rezende";Ficção;2011-01-01;028.5-140-CX01
+"Em Nome do Rei";Vigília;"Sônia Demarquet";"Literatura Infantojuvenil";1986-01-01;028.5-141-CX01
+"Rah, o Mensageiro do Sétimo Raio";"Atual Editora";"Luci Guimarães Watanabe";"Literatura Infantojuvenil";1989-01-01;028.5-142-CX01
+"O irmão que veio de longe";"Companhia das Letrinhas";"Moacyr Scliar";"Literatura Infantojuvenil";2002-01-01;028.5-143-CX02
+"As Loucas Aventuras do Barão de Münchhausen";"Editora Salamandra";"Rudolf Erich Raspe";Ficção;2003-01-01;028.5-144-CX01
+"Gol de Padre e Outras Crônicas";"Editora Ática";"Stanislaw Ponte Preta";"Crônicas / Humor";1993-01-01;028.5-145-CX01
+"Era Uma Vez à Meia-Noite";"Editora Nova Alexandria";"Edgar Allan Poe";"Contos de Terror / Mistério";2000-01-01;028.5-146-CX01
+"Chiclete: O Incrível Garoto Que Encolhe";"Editora Salamandra";"Megan McDonald";"Literatura Infantojuvenil / Humor";2006-01-01;028.5-147-CX01
+"O Mistério da Ilha de Tökland";"Editora Martins Fontes";"Joan Manuel Gisbert";"Ficção Infantojuvenil / Mistério";1991-01-01;028.5-148-CX01
+"Cachorro Velho";"Editora Pallas";"Teresa Cárdenas";"Literatura Juvenil / Histórico";2006-01-01;028.5-149-CX01
+"Kafka e a Boneca Viajante";"Editora Martins Fontes";"Jordi Sierra i Fabra";"Ficção Infantojuvenil / Romance";2008-01-01;028.5-150-CX01
+"Nove Lendas Urbanas Aterrorizantes";"Editora Confraria do Vento";"Vários Autores";"Contos / Terror Infantojuvenil";2014-01-01;028.5-151-CX01
+"Asas da Noite";"Edições Paulinas";"Emili Teixidor";"Literatura Juvenil / Aventura";1992-01-01;028.5-152-CX01
+"A Grande Fuga";"Editora Ática";"Sylvio Pereira";"Literatura Infantojuvenil / Aventura";1994-01-01;028.5-153-CX01
+"A Primeira Reportagem";"Editora Ática";"Sylvio Pereira";"Literatura Juvenil / Jornalismo";1996-01-01;028.5-154-CX01
+"O Irmão Que Veio de Longe";"Companhia das Letrinhas";"Moacyr Scliar";"Literatura Infantojuvenil";1995-01-01;028.5-143-CX01
+"Tráfico de Anjos";"Editora Ática";"Luiz Puntel";"Literatura Juvenil / Drama Social";1991-01-01;028.5-155-CX01
+"A Menina de Aleppo";"Artes e Ofícios Editora";"Marcelo Carneiro da Cunha";"Literatura Juvenil / Drama";2017-01-01;028.5-156-CX01
+"De Olhos Fechados";"D'Plácido Editora";"Lavínia Rocha";"Romance Infantojuvenil";2016-01-01;028.5-157-CX01
+Otelo;"Editora Scipione";"William Shakespeare";"Teatro / Tragédia Clássica";1997-01-01;028.5-158-CX01
+"Um Estudo em Vermelho";"Editora FTD";"Sir Arthur Conan Doyle";"Romance Policial / Mistério";1998-01-01;028.5-159-CX01
+"Os Quatro Mosqueteiros Eram Três";"Editora Contexto";"Ruy Espinheira Filho";"Literatura Infantojuvenil";2003-01-01;028.5-160-CX01
+"Por Mares Há Muito Navegados";"Editora Ática";"Álvaro Cardoso Gomes";"Ficção Histórica / Infantojuvenil";2001-01-01;028.5-084-CX02
+"A Conta-Gotas";"Editora Moitará";"Ana Carolina Carvalho";"Poesia / Infantojuvenil";2007-01-01;028.5-161-CX01
+"Codinome Duda";"Editora Projeto";"Marcelo Carneiro da Cunha";"Literatura Juvenil / Mistério";1996-01-01;028.5-162-CX01
+"Codinome Duda";"Editora Projeto";"Marcelo Carneiro da Cunha";"Literatura Juvenil / Mistério";1996-01-01;028.5-162-CX02
+"Em Carne Viva";"Editora Moderna";"Maria da Glória Cardia de Castro";"Literatura Infantojuvenil";1995-01-01;028.5-163-CX01
+"Em Carne Viva";"Editora Moderna";"Maria da Glória Cardia de Castro";"Literatura Infantojuvenil";1995-01-01;028.5-163-CX02
+"Esses Bichos Maravilhosos e Suas Incríveis Aventuras";"Atual Editora";"Paulo Caldas";"Literatura Infantojuvenil / Aventura";1997-01-01;028.5-164-CX01
+"O Mínimo Imenso";"Editora Yellowfante";"João Anzanello Carrascoza";"Literatura Infantojuvenil / Poesia";2017-01-01;028.5-165-CX01
+"O Boy da Via Láctea";"Editora Moderna";"Regina Chamlian";"Ficção Científica Infantojuvenil";1993-01-01;028.5-166-CX01
+"Nadando Contra a Morte";"Editora Saraiva";"Lourenço Cazarré";"Suspense / Romance Policial Juvenil";1998-01-01;028.5-167-CX01
+Ilíada;"Berlendis & Vertecchia Editores";Homero;"Epopeia / Clássico";2003-01-01;028.5-168-CX01
+"Os Miseráveis";"Editora Scipione";"Victor Hugo";"Romance Histórico / Clássico";1997-01-01;028.5-169-CX01
+"Delta: Um Comando Para o Tempo";"Editora Bambolê";"Ana Cristina Melo";"Ficção Científica Juvenil";2016-01-01;028.5-170-CX01
+Fantasia;"Editora Lê";"Maria da Graça Rios";"Literatura Infantil";1993-01-01;028.5-171-CX01
+"O Cortiço";"Editora Ática";"Aluísio Azevedo";"Romance Naturalista / Clássico";1996-01-01;028.5-172-CX01
+"Garra de Campeão";"Editora Ática";"Marcos Rey";"Literatura Juvenil / Aventura";1988-01-01;028.5-173-CX01
+"Almanaque dos Games";"Editora Panda Books";"Vários Autores";"Informativo / Tecnologia e Jogos";2009-01-01;028.5-174-CX01
+"A Chegada";"Edições SM";"Shaun Tan";"Novela Gráfica / Ficção Visual";2011-01-01;028.5-175-CX01
+"Jogo Sujo";"Editora Ática";"Marcelo Duarte";"Literatura Juvenil / Suspense";2002-01-01;028.5-176-CX01
+"Tantos Medos e Outras Coragens";"Editora FTD";"Roseana Murray";"Poesia Infantil";1992-01-01;028.5-177-CX01
+"Tantos Medos e Outras Coragens";"Editora FTD";"Roseana Murray";"Poesia Infantil";1992-01-01;028.5-177-CX02
+"As Duas Vidas de Benguel";"Escala Educacional";"Mirna Pinsky";"Literatura Infantojuvenil";2004-01-01;028.5-178-CX01
+"O Moço de Óculos Verdes";"Edições Paulinas";"José Fernando Miranda";"Literatura Juvenil";1990-01-01;028.5-179-CX01
+"Bisa Bia, Bisa Bel";"Editora Moderna";"Ana Maria Machado";"Literatura Infantojuvenil";1982-01-01;028.5-180-CX01
+"Uma Travessia Perigosa";"Editora Mediação";"Jane Mitchell";"Literatura Juvenil / Drama Social";2017-01-01;028.5-181-CX01
+"Sonho de Uma Noite de Verão";"Editora Melhoramentos";"William Shakespeare";"Teatro / Comédia Clássica";2003-01-01;028.5-182-CX01
+"Férias de Arrepiar";"Atual Editora";"Graziela Bozano Hetzel";"Literatura Infantojuvenil / Mistério";1995-01-01;028.5-183-CX01
+"Os Guardiões de Soterion";"Atual Editora";"Ganymédes José";"Ficção Infantojuvenil / Aventura";1991-01-01;028.5-184-CX01
+"O Cachorrinho Samba";"Editora Ática";"Maria José Dupré";"Literatura Infantil / Aventura";1994-01-01;028.5-185-CX01
+"No Tempo do Trovão";"Editora Ática";"Thomas Brezina";"Aventura Infantojuvenil / Mistério";1997-01-01;028.5-186-CX02
+"A Idade Média";"Editora Scipione";"Maria Rius, Carme Peris e Oriol Vergés";"História / Didático Infantojuvenil";1990-01-01;028.5-187-CX01
+"A Idade Média";"Editora Scipione";"Maria Rius, Carme Peris e Oriol Vergés";"História / Didático Infantojuvenil";1990-01-01;028.5-187-CX02
+"A Idade Média";"Editora Scipione";"Maria Rius, Carme Peris e Oriol Vergés";"História / Didático Infantojuvenil";1990-01-01;028.5-187-CX03
+"A Idade Média";"Editora Scipione";"Maria Rius, Carme Peris e Oriol Vergés";"História / Didático Infantojuvenil";1990-01-01;028.5-187-CX04
+"A Vida Brilhante de Edgar Allan Poe";"Editora Ática";"Jordi Sierra i Fabra";"Biografia Infantojuvenil";1995-01-01;028.5-188-CX01
+"No Tempo da Abolição";"Editora Moderna";"Julieta de Godoy Ladeira";"Ficção Histórica Infantojuvenil";1988-01-01;028.5-189-CX01
+"Para Olhar e Olhar de Novo";"Editora Moderna";"Eliana Pougy";"Artes Visuais / Infantojuvenil";2008-01-01;028.5-190-CX01
+"Contos de Terror e Mistério";"Editora do Brasil";"Edgar Allan Poe";"Contos de Terror / Clássico";2002-01-01;028.5-191-CX01
+"Tem Um Morcego no Meu Pombal";"Cata-Sonho Editora";"Moisés Liporage";"Literatura Infantil / Teatro";1994-01-01;028.5-192-CX01
+"No Tempo dos Faraós";"Editora Scipione";"Ginette Hoffmann e Michel Séthus";"História / Didático Infantojuvenil";1990-01-01;028.5-193-CX01
+"No Tempo dos Faraós";"Editora Scipione";"Ginette Hoffmann e Michel Séthus";"História / Didático Infantojuvenil";1990-01-01;028.5-193-CX02
+"No Tempo dos Faraós";"Editora Scipione";"Ginette Hoffmann e Michel Séthus";"História / Didático Infantojuvenil";1990-01-01;028.5-193-CX03
+"No Tempo dos Faraós";"Editora Scipione";"Ginette Hoffmann e Michel Séthus";"História / Didático Infantojuvenil";1990-01-01;028.5-193-CX04
+"Para Que Serve a Matemática?";"Atual Editora";"Luiz Márcio Imenes, Marcelo Lellis e Jakubo";"Matemática / Paradidático";1992-01-01;028.5-194-CX01
+"O Grande Herói";"Editora Scipione";"José Maviael Monteiro";"Literatura Infantojuvenil / Aventura";1993-01-01;028.5-195-CX01
+"O Dia em Que Roubaram a Sombra do Rei";"Editora Scipione";"José Maviael Monteiro";"Literatura Infantil / Fábula";1994-01-01;028.5-196-CX01
+"O Que Quer Uma Mulher?";"Fabbrica de Ideias Editora";"Estrella Escriña Martí";"Literatura Infantojuvenil / Conto";2013-01-01;028.5-197-CX01
+"Histórias Diversas";"Editora Brasiliense";"Monteiro Lobato";"Literatura Infantil / Contos";1995-01-01;028.5-198-CX01
+Micrômegas;"Livros da Raposa Vermelha";Voltaire;"Ficção Filosófica / Clássico";2014-01-01;028.5-199-CX01
+"O Gnomo";"Sowilo Editora";"Gustavo Adolfo Bécquer";"Conto Fantástico / Lenda";2015-01-01;028.5-200-CX01
+"O Príncipe e o Mendigo";"Farol Literário";"Mark Twain";"Romance Histórico / Clássico";2011-01-01;028.5-201-CX01
+"Chica Sinhá!";"Universo dos Livros";"Carlos Alberto de Carvalho";"Literatura Juvenil / Histórico";2012-01-01;028.5-202-CX01
+"Vale Encantado";"Editora FTD";"Oswaldo Montenegro";"Literatura Infantil / Poesia";1997-01-01;028.5-203-CX01
+"Onde as Árvores Cantam";"Comboio de Corda";"Laura Gallego García";"Fantasia / Ficção Juvenil";2013-01-01;028.5-204-CX01
+"O Outro Apaixonado por Marília de Dirceu";"Editora Maxi";"Jair Vitória";"Ficção Histórica / Juvenil";2000-01-01;028.5-205-CX01
+"Doppelganger: A Primeira Fuga";"Geográfica Editora";"G. P. Taylor";"Aventura / Ficção Fantástica";2008-01-01;028.5-206-CX01
+"Doppelganger: O Segredo da Lua Índigo";"Geográfica Editora";"G. P. Taylor";"Aventura / Ficção Fantástica";2009-01-01;028.5-207-CX01
+"Doppelganger: O Grande Diamante Magnata";"Geográfica Editora";"G. P. Taylor";"Aventura / Ficção Fantástica";2010-01-01;028.5-208-CX01
+"A Grande Roda de Histórias";"Editora Parabolé";"Nélio Spréa e Milton Karam";"Literatura Infantil / Contos";2011-01-01;028.5-209-CX01
+Nanook;"Sociedade Literária";"Gustavo Bernardo";"Literatura Juvenil / Aventura";1994-01-01;028.5-210-CX01
+"Aprendendo a Viver";"Sociedade Literária";"Clarice Lispector";"Crônicas / Literatura Brasileira";2004-01-01;028.5-211-CX01
+"A Maldição do Silêncio";"Editora Moderna";"Marcia Kupstas";"Mistério / Suspense Juvenil";1997-01-01;028.5-212-CX01
+"A Menina de Cabelo Azul";"RHJ Livros";"Ivana Versiani";"Literatura Infantil";2006-01-01;028.5-213-CX01
+"Queda Livre";"Editora Ática";"Renato Tapajós";"Literatura Juvenil / Drama";1992-01-01;028.5-214-CX01
+"As Joias do Gnomo";"Editora Dimensão";"Gláucia Lemos";"Literatura Infantil / Fantasia";1996-01-01;028.5-215-CX01
+"Tão Longe, Tão Perto";"Editora FTD";"Mirna Pinsky";"Literatura Infantojuvenil";1995-01-01;028.5-216-CX01
+"A Bruxinha Que Era Boa";Ediouro;"Maria Clara Machado";"Teatro Infantil / Dramaturgia";2003-01-01;028.5-217-CX01
+"O Carrasco Que Era Santo";"Editora Códice";"Josué Montello";"Novela Histórica / Ficção";1994-01-01;028.5-218-CX01
+"Os Miseráveis";Ediouro;"Victor Hugo";"Romance Clássico";2002-01-01;028.5-219-CX01
+"Adeus, Pneus!";"Editora Ática";"Thomas Brezina";"Aventura Infantojuvenil / Mistério";1996-01-01;028.5-220-CX01
+"O Fabricante de Terremotos";"Editora Ática";"Wilson Rocha";"Ficção Científica Juvenil";1993-01-01;028.5-221-CX01
+"O Fabricante de Terremotos";"Editora Ática";"Wilson Rocha";"Ficção Científica Juvenil";1993-01-01;028.5-221-CX02
+"Era Uma Vez Um Conto";"Companhia das Letrinhas";"Vários Autores";"Contos Infantis";2006-01-01;028.5-222-CX01
+"Minhas Memórias de Lobato";"Companhia das Letrinhas";"Luciana Sandroni";"Literatura Infantojuvenil / Biografia";1997-01-01;028.5-223-CX01
+"Uma História de Voos";"Editora Melhoramentos";"Vito D'Alessio";"Literatura Infantil";1995-01-01;028.5-224-CX01
+"Uma Garrafa no Mar";"Quinteto Editorial";"Isabel Vieira";"Literatura Juvenil / Mistério";1992-01-01;028.5-225-CX01
+"Uma História Pelo Avesso e Outras Histórias";"Editora FTD";"Gabriela Rabelo";"Literatura Infantil / Contos";1992-01-01;028.5-226-CX01
+"Uma História Pelo Avesso e Outras Histórias";"Editora FTD";"Gabriela Rabelo";"Literatura Infantil / Contos";1992-01-01;028.5-226-CX02
+"Os Semeadores da Via Láctea";"Editora Ao Livro Técnico";"Paulo Rangel";"Ficção Científica Infantojuvenil";1988-01-01;028.5-227-CX01
+"Sonhos, Grilos e Paixões";"Editora Moderna";"Carlos Queiroz Telles";"Poesia Juvenil";1990-01-01;028.5-228-CX01
+"Sete Desafios Para Ser Rei";"Editora Ática";"Jan Terlouw";"Aventura Fantástica / Juvenil";1994-01-01;028.5-229-CX01
+"Irmã com Irmã Se Paga";"Editora FTD";"Ivana Versiani";"Literatura Infantojuvenil";1997-01-01;028.5-230-CX01
+"As Loucas Aventuras do Barão de Münchhausen";"Editora Salamandra";"Rudolf Erich Raspe";"Ficção / Humor Clássico";2003-01-01;028.5-144-CX02
+"Jasão e os Centauros Invisíveis";"Editora Miguilim";"Orígenes Lessa";"Mitologia / Literatura Juvenil";1986-01-01;028.5-231-CX01
+"Justino, o Retirante";"Atual Editora";"Odette de Barros Mott";"Literatura Juvenil / Realismo Social";1984-01-01;028.5-232-CX01
+"Três Terrores";"Editora Saraiva";"Leo Cunha";"Contos de Terror / Humor Juvenil";2000-01-01;028.5-233-CX01
+Mergulho;"Editora JPA";"Luciano Tasso";"Literatura Juvenil / Drama";2008-01-01;028.5-234-CX01
+"Os Miseráveis";"Edições de Ouro";"Victor Hugo";"Romance Clássico";1970-01-01;028.5-235-CX01
+"Memórias de um Fusca";"Edições de Ouro";"Orígenes Lessa";"Literatura Infantojuvenil";1972-01-01;028.5-236-CX01
+"Os Segredos de Taquara-Póca";"Editora Melhoramentos";"Francisco Marins";"Aventura Infantojuvenil";1976-01-01;028.5-237-CX01
+"Mônica: A Série";"Panini Comics";"Mauricio de Sousa";"Quadrinhos / Graphic Novel";2016-01-01;028.5-238-CX03
+"O Gênio do Crime";"Editora Tecnoprint";"João Carlos Marinho";"Romance Policial Infantojuvenil / Aventura";1975-01-01;028.5-239-CX01
+"O Palhacinho Fujão";"Edições Paulinas";"Chris A. de Araújo";"Literatura Infantil";1987-01-01;028.5-240-CX01
+"Jogo da Memória";"Escrita Fina";"Laura Bergallo";"Literatura Infantojuvenil";2011-01-01;028.5-241-CX01
+"Morte à Meia-Noite";"Editora Lê";"Jorge Fernando dos Santos";"Mistério / Suspense Juvenil";1994-01-01;028.5-242-CX01
+"O Diabo no Porta-Malas";"Editora Ática";"Marcos Rey";"Mistério / Romance Policial Juvenil";1995-01-01;028.5-243-CX01
+"Garra de Campeão";"Editora Ática";"Marcos Rey";"Literatura Juvenil / Aventura";1988-01-01;028.5-173-CX02
+"Kubno e Velva";"Editora Alfaguara";"José Roberto Torero e Marcus Aurelius Pimenta";"Literatura Infantil / Mitologia";2010-01-01;028.5-244-CX01
+"O Rei da Rua";"Atual Editora";"Jorge Fernando dos Santos";"Literatura Infantojuvenil";1993-01-01;028.5-040-CX02
+"Eu e o Silêncio do Meu Pai";"Editora Biruta";"Caio Riter";"Literatura Juvenil / Drama Familiar";2011-01-01;028.5-245-CX01
+Vagalovnis;"Editora Gutenberg";"Antonio Barreto";"Poesia / Infantojuvenil";2012-01-01;028.5-246-CX01
+"Sortes de Villamor";"Editora Scipione";"Nilma Lacerda";"Literatura Infantojuvenil / Histórico";2001-01-01;028.5-247-CX01
+"A Cobra Falante";"Editora Clesi";"Ademar Pinto Coelho";"Literatura Infantil / Conto";1998-01-01;028.5-248-CX01
+"Por uma Semente de Paz";"Editora do Brasil";"Ganymédes José";"Literatura Infantojuvenil";1987-01-01;028.5-249-CX01
+"Por uma Semente de Paz";"Editora do Brasil";"Ganymédes José";"Literatura Infantojuvenil";1987-01-01;028.5-249-CX02
+Raptado;"Editora Ática";"Robert Louis Stevenson";"Aventura / Romance Clássico";1997-01-01;028.5-250-CX01
+"O Gênio do Crime";"Global Editora";"João Carlos Marinho";"Romance Policial Infantojuvenil / Aventura";2006-01-01;028.5-251-CX01
+"Shakespeare nas Rimas do Cordel";"Editora Caraminhoca";"Stélio Torquato Lima";"Cordel / Poesia Infantojuvenil";2014-01-01;028.5-252-CX01
+"Atlas da Fauna Brasileira";"Editora Melhoramentos";"Vários Autores";"Ciências Naturais / Informativo";2005-01-01;028.5-253-CX01
+"A Casca do Ovo";"Atual Editora";"Sérgio Rivero";"Literatura Infantil";1995-01-01;028.5-049-CX02
+"Dez Anos e Nove Meses";"Comboio de Corda";"Fred Paronuzzi";"Literatura Juvenil / Drama";2012-01-01;028.5-254-CX01
+"O Médico e o Monstro";"Editora Prumo";"Robert Louis Stevenson e Jason Ho";"Adaptação em Quadrinhos / Clássico";2010-01-01;028.5-255-CX01
+"Amigo É Comigo";"Editora Moderna";"Ana Maria Machado";"Literatura Infantil";1984-01-01;028.5-256-CX01
+"A Última Chance";"Editora Salesiana";"Marcia Kupstas";"Literatura Juvenil / Drama";2002-01-01;028.5-257-CX01
+"Fruta no Ponto";"Editora FTD";"Roseana Murray";"Poesia Infantil";1996-01-01;028.5-258-CX01
+"Eu e os Outros";"Editora Ática";"Lilian Iacocca e Michelle Iacocca";"Literatura Infantil";2008-01-01;028.5-259-CX01
+"A Luz é como a Água";"Civilização Brasileira";"Gabriel García Márquez e Carme Solé Vendrell";"Literatura Infantil";;028.5-260-CX01
+"Água: Um Recurso Ameaçado";Emater-MG;"Ênio Resende de Souza";"Meio Ambiente / Recursos Hídricos";2005-01-01;070-001-CX01
+"Entretanto Foi Assim Que Aconteceu";"Arquipélago Editorial";"Christian Carvalho Cruz";"Jornalismo / Crônicas e Reportagens";2012-01-01;070-002-CX01
+"Pontos de Vista";"AGWM Editora";"Vários Autores";"Coletânea / Artigos e Ensaios";2015-01-01;070-003-CX01
+"Pontos de Vista";"AGWM Editora";"Vários Autores";"Coletânea / Artigos e Ensaios";2015-01-01;070-003-CX02
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX01
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX02
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX03
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX04
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX05
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX06
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX07
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX08
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX09
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX10
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX12
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX13
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX14
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX15
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX16
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX17
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX18
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX19
+"Coletânea: Artigos de Opinião";"AGWM Editora";"Vários Autores";"Coletânea / Artigos de Opinião";2016-01-01;070-004-CX20
+"Não Foi Por Acaso: A História dos Trabalhadores Que Construíram a Usiminas e Morreram no Massacre de Ipatinga";"Comunicação de Fato Editora";"Marcelo Freitas";"História / Reportagem Investigativa";2014-01-01;070-005-CX01
+"Literatura Brasileira em Quadrinhos: O Alienista";"Escala Educacional";"Machado de Assis e Ronaldo Antonelli";"Adaptação Literária / Quadrinhos";2007-01-01;070-006-CX01
+"Contos de Tchekhov";"Escala Educacional";"Anton Tchekhov e Ronaldo Antonelli";"Contos / Literatura Clássica Russa";2008-01-01;070-007-CX01
+"Os Pensadores";"Editora Globo S.A.";"José Cavalcante de Souza, Jorge Paleikat e João Cruz Costa";"Filosofia / Ensaios";1999-01-01;070-008-CX01
+"Filósofos na Sala de Aula";"Berlendis & Vertecchia Editores";"Vinicius de Figueiredo";"Filosofia / Educação";2007-01-01;100-001-CX01
+"Talvez a Sua Jornada Agora Seja Só Sobre Você";"Editora Outro Planeta";"Iandê Albuquerque";"Desenvolvimento Pessoal / Autoajuda";2022-01-01;100-002-CX01
+"Cão Que Late Não Morde";"Editora Francis";"Matt Weinstein e Luke Barber";"Autoajuda / Relações Humanas";2006-01-01;100-003-CX01
+"Domínio da Vida";"Editora Martins Fontes";"Ronald Dworkin";"Filosofia do Direito / Bioética";2003-01-01;100-004-CX01
+"Nossos Filhos São Espíritos";"Publicações Lachâtre";"Hermínio C. Miranda";"Espiritismo / Família";1995-01-01;100-005-CX01
+"Ansiedade: Como Enfrentar o Mal do Século";"Editora Saraiva";"Augusto Cury";"Psicologia Aplicada / Autoajuda";2013-01-01;100-006-CX03
+"Vencer, Vencer e Vencer";"D'Livros Editora";"Rosalino X. de Souza";"Motivação / Autoajuda";2005-01-01;100-007-CX01
+"O Que Importa É Ser Feliz";"Editora Gente";"Moacyr Castellani";"Autoajuda / Felicidade";2007-01-01;100-008-CX01
+"O Mecanismo da Vida Consciente";"Editora Logosófica";"Carlos Bernardo González Pecotche";"Logosofia / Filosofia";1994-01-01;100-009-CX01
+"Veronika Decide Morrer";"Gold Editora";"Paulo Coelho";"Ficção / Romance Contemporâneo";2008-01-01;100-010-CX01
+"Por Que Tenho Medo de Dizer Quem Sou?";"Editora Crescer";"John Powell";"Psicologia / Relações Humanas";1989-01-01;100-011-CX01
+"A Economia do Ócio";"Editora Sextante";"Paul Lafargue e Bertrand Russell";"Filosofia / Ensaio Sociopolítico";2002-01-01;100-012-CX01
+Autocontrole;"Gold Editora";"Augusto Cury";"Psicologia / Autoajuda";2009-01-01;100-013-CX01
+"O Corpo Fala";"Editora Vozes";"Pierre Weil e Roland Tompakow";"Psicologia / Linguagem Corporal";1986-01-01;100-014-CX01
+"De Bem com a Vida";"Editora Sextante";"Arnold A. Lazarus e Clifford N. Lazarus";"Psicologia Aplicada / Bem-Estar";2001-01-01;100-015-CX01
+"Administrar a Própria Vida";"Editora Canção Nova";"Wellington Silva Jardim";"Espiritualidade / Autoajuda";2004-01-01;100-016-CX01
+"Um Minuto Para Mim";"Editora Record";"Dr. Spencer Johnson";"Autoajuda / Gestão Pessoal";2003-01-01;100-017-CX01
+"O Homem Mais Inteligente da História";"Editora Sextante";"Augusto Cury";"Ficção Psicológica / Espiritualidade";2016-01-01;100-018-CX01
+"12 Semanas Para Mudar de Vida";"Academia de Inteligência";"Augusto Cury";"Autoajuda / Psicologia Aplicada";2004-01-01;100-019-CX01
+"Você É Insubstituível";"Editora Sextante";"Augusto Cury";"Autoajuda / Autoestima";2002-01-01;100-020-CX01
+"Pais Brilhantes, Professores Fascinantes";"Editora Sextante";"Augusto Cury";"Educação / Relações Familiares";2003-01-01;100-021-CX01
+"Inteligência Emocional";"Editora Objetiva";"Daniel Goleman";"Psicologia / Desenvolvimento Pessoal";1995-01-01;100-022-CX01
+"Agilidade Emocional";"Editora Cultrix";"Susan David";"Psicologia / Comportamento";2018-01-01;100-023-CX01
+"A Filosofia e Seu Ensino";"Editora Sulina";"José Luiz Corrêa Novaes e Marco Antonio Oliveira de Azevedo";"Filosofia / Didática";2004-01-01;100-024-CX01
+"O Futuro da Humanidade";"Editora Sextante";"Augusto Cury";"Romance Psicológico / Ficção";2005-01-01;100-025-CX01
+"Armadilhas da Mente";"Editora Arqueiro";"Augusto Cury";"Ficção Psicológica / Suspense";2013-01-01;100-026-CX01
+"A Sabedoria Nossa de Cada Dia";"Editora Sextante";"Augusto Cury";Autoajuda;2007-01-01;100-027-CX01
