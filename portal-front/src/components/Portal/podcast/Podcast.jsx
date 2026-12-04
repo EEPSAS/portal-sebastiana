@@ -74,7 +74,7 @@ const PodcastSection = () => {
               <div>
                 <span className="portal-podcast__tag">EPISÓDIO EM DESTAQUE</span>
                 <h3 className="portal-podcast__featured-title">
-                  Ep. 01 – COMO FUNCIONA O PORTAL-SEBASTIANA
+                  Ep. 04 – COMO FUNCIONA O PORTAL-SEBASTIANA
                 </h3>
                 <p>
                  Os criadores do Portal Sebastiana explicam como funciona a plataforma, o que é possível fazer e como os estudantes podem se beneficiar dela.
@@ -83,8 +83,8 @@ const PodcastSection = () => {
               <div className="portal-podcast__featured-actions">
 
                 
-                <a href="https://youtu.be/DVkXXb2DGG4?is=eqgaOGd8ax8kGiHq" type="button" className="portal-podcast__btn-listen text-decoration-none" target="_blank"  >
-                  Ouvir episódio
+                <a href="https://youtu.be/rQidcnbWRtI?si=8oPCWQVER-6S5ZkT" type="button" className="portal-podcast__btn-listen text-decoration-none" target="_blank" rel="noopener noreferrer">
+                  Assistir episódio
                 </a>
               </div>
             </div>
@@ -98,29 +98,29 @@ const PodcastSection = () => {
 
             <div className="portal-podcast__episodes-list">
               <div className="portal-podcast__episode-item">
-                <a href="https://youtu.be/DVkXXb2DGG4?is=eqgaOGd8ax8kGiHq" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 2" target="_blank">
+                <a href="https://youtu.be/JbGgLePnNl4?si=PuBmUGycvn2vR2b7" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 1" target="_blank" rel="noopener noreferrer">
                   ▶
                 </a>
                 <div className="portal-podcast__episode-info">
                   <h4 className="portal-podcast__episode-title">
-                    Ep. 01 Entrevista com os professores do técnico 
+                   EP-1 Setembro amarelo e a vida academica
                   </h4>
                 </div>
               </div>
 
               <div className="portal-podcast__episode-item">
-               <a href="https://youtu.be/DVkXXb2DGG4?is=eqgaOGd8ax8kGiHq" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 2" target="_blank">
+               <a href="https://youtu.be/xveOfM9s1iU?si=a9M254TJ5tBVOoA2" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 2" target="_blank" rel="noopener noreferrer">
                   ▶
                 </a>
                 <div className="portal-podcast__episode-info">
                   <h4 className="portal-podcast__episode-title">
-                    Ep. 02 - Entrevista com o professor de física
+                    EP-2 Criação do portal Sebastiana
                   </h4>
                 </div>
               </div>
 
               <div className="portal-podcast__episode-item">
-                <a href="https://youtu.be/DVkXXb2DGG4?is=eqgaOGd8ax8kGiHq" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 2" target="_blank">
+                <a href="https://youtu.be/DVkXXb2DGG4?is=eqgaOGd8ax8kGiHq" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 3" target="_blank" rel="noopener noreferrer">
                   ▶
                 </a>
                 <div className="portal-podcast__episode-info">
