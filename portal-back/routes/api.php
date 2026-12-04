@@ -15,6 +15,7 @@ use App\Http\Controllers\FrequenciaController;
 use App\Http\Controllers\HorarioController;
 use App\Http\Controllers\LivroController;
 use App\Http\Controllers\MatriculaController;
+use App\Http\Controllers\MidiaController;
 use App\Http\Controllers\NotaController;
 use App\Http\Controllers\NoticiaController;
 use App\Http\Controllers\NotificacaoController;
@@ -44,6 +45,9 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 // Notícias e acervo de livros são conteúdos públicos para consulta
 Route::get('/noticias', [NoticiaController::class, 'index']);
 Route::get('/noticias/{noticia}', [NoticiaController::class, 'show']);
+
+// Entrega pública das imagens persistidas no banco de dados (ex: capas e miniaturas de notícias)
+Route::get('/midias/{midia}', [MidiaController::class, 'show'])->whereNumber('midia');
 
 Route::get('/livros', [LivroController::class, 'index']);
 Route::get('/livros/{livro}', [LivroController::class, 'show']);

@@ -31,9 +31,9 @@ const PodcastSection = () => {
               A Radioatividade é o podcast oficial do Terceirão 2026, produzido pelos próprios estudantes para debater temas que importam: educação, carreira, sociedade, ciência e cidadania.
             </p>
 
-            <p  className="portal-podcast__btn-learn">
+            <a href="#Sobre-nos" className="portal-podcast__btn-learn">
               Saiba mais sobre o projeto
-            </p>
+            </a>
 
             <h3 className="portal-podcast__section-heading">
               Conheça a Radioatividade
@@ -69,22 +69,26 @@ const PodcastSection = () => {
 
           {/* COLUNA DIREITA: EPISÓDIOS & DESTAQUE */}
           <div className="col-12 col-lg-6">
-            {/* CARD GRANDE EM DESTAQUE */}
+            {/* CARD GRANDE EM DESTAQUE — Chamada institucional da temporada 2026 */}
             <div className="portal-podcast__featured-card">
+              <div className="portal-podcast__featured-top">
+                <div className="portal-podcast__featured-icon" aria-hidden="true">
+                  <i className="bi bi-broadcast"></i>
+                </div>
+                <span className="portal-podcast__tag">ESTÚDIO RADIOATIVIDADE • 2026</span>
+              </div>
               <div>
-                <span className="portal-podcast__tag">EPISÓDIO EM DESTAQUE</span>
                 <h3 className="portal-podcast__featured-title">
                   Ep. 04 – COMO FUNCIONA O PORTAL-SEBASTIANA
                 </h3>
                 <p>
-                 Os criadores do Portal Sebastiana explicam como funciona a plataforma, o que é possível fazer e como os estudantes podem se beneficiar dela.
+                  Os criadores do Portal Sebastiana explicam como funciona a plataforma, o que é possível fazer e como os estudantes podem se beneficiar dela.
                 </p>
               </div>
-              <div className="portal-podcast__featured-actions">
 
-                
-                <a href="https://youtu.be/rQidcnbWRtI?si=8oPCWQVER-6S5ZkT" type="button" className="portal-podcast__btn-listen text-decoration-none" target="_blank" rel="noopener noreferrer">
-                  Assistir episódio
+                <div className="portal-podcast__featured-actions">
+                  <a href="https://youtu.be/rQidcnbWRtI?si=8oPCWQVER-6S5ZkT" type="button" className="portal-podcast__btn-listen text-decoration-none" target="_blank" rel="noopener noreferrer">
+                    Assistir episódio
                 </a>
               </div>
             </div>
@@ -109,7 +113,7 @@ const PodcastSection = () => {
               </div>
 
               <div className="portal-podcast__episode-item">
-               <a href="https://youtu.be/xveOfM9s1iU?si=a9M254TJ5tBVOoA2" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 2" target="_blank" rel="noopener noreferrer">
+                <a href="https://youtu.be/xveOfM9s1iU?si=a9M254TJ5tBVOoA2" type="button" className="portal-podcast__play-circle text-decoration-none" aria-label="Tocar episódio 2" target="_blank" rel="noopener noreferrer">
                   ▶
                 </a>
                 <div className="portal-podcast__episode-info">
@@ -125,7 +129,7 @@ const PodcastSection = () => {
                 </a>
                 <div className="portal-podcast__episode-info">
                   <h4 className="portal-podcast__episode-title">
-                    Ep. 03 - O que esperar da Copa do Mundo 
+                    Ep. 03 - O que esperar da Copa do Mundo
                   </h4>
                 </div>
               </div>

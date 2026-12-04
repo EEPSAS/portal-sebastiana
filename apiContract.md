@@ -94,7 +94,8 @@ Envelope seguro de dados do usuário autenticado retornado em `/api/user`, `/api
 | `GET` | `/api/noticias/{id}` | Público | N/A | `NoticiaResource` | `noticiasService.obterNoticia()` | Detalhes de uma notícia específica |
 | `POST` | `/api/noticias` | Especialista / Adm (+ quem tiver `criar_noticia`) | `StoreNoticiaRequest` | `NoticiaResource` | `noticiasService.criarNoticia()` | Cria nova notícia escolar (autor = usuário logado) |
 | `PUT` | `/api/noticias/{id}` | Especialista / Adm (+ autor com `editar_noticia_propria`) | `UpdateNoticiaRequest` | `NoticiaResource` | `noticiasService.atualizarNoticia()` | Atualiza notícia existente |
-| `DELETE` | `/api/noticias/{id}` | Especialista / Adm | N/A | Mensagem 200 | `noticiasService.excluirNoticia()` | Remove notícia |
+| `DELETE` | `/api/noticias/{id}` | Especialista / Adm | N/A | Mensagem 200 | `noticiasService.excluirNoticia()` | Remove notícia (e limpa suas mídias no banco) |
+| `GET` | `/api/midias/{id}` | Público | N/A | Binário da imagem (`Content-Type` original + `Cache-Control` 1 ano) | `<img src={url_foto}>` | Entrega permanente de imagens salvas na tabela `midias` |
 
 * **Regra de destaque**: ao criar/atualizar com `destaque: true`, qualquer outra notícia em destaque é desmarcada (apenas uma notícia principal por vez).
 
