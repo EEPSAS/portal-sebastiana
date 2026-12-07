@@ -13,24 +13,6 @@ import { useEffect, useRef, useState } from "react";
 // ==============================================================================
 const leaders = [
   {
-    name: "Ana Lívia",
-    role: "",
-    badge: "Liderança · Back-end",
-    description: "Coordena o desenvolvimento do back-end e a integração dos dados da aplicação.",
-    photo: "/img/ana-perfil.jpeg",
-    // Classe CSS específica para ajuste fino do enquadramento facial
-    photoClassName: "foto-ana-livia",
-    // Centraliza perfeitamente o rosto (olhos/sorriso) dentro do avatar quadrado
-    objectPosition: "50% 36%",
-    // Link configurável para o portfólio pessoal do desenvolvedor
-    portfolioUrl: "https://portfolio-da-ana.onrender.com/",
-    // Redes sociais (substituir pelas URLs reais; rede omitida = ícone não aparece)
-    social: {
-      instagram: "https://www.instagram.com/l_anaazs?obrf=YTFlY3R2bDhheXFu",
-      github: "https://github.com/lanaazz0193-coder",
-    },
-  },
-  {
     name: "Yasmin Teixeira",
     role: "",
     badge: "Liderança · Front-end",
